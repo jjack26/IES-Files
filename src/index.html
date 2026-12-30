@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IES fixture library</title>
-<meta name="claude:search" content="A lighting designer's tool that turns pasted fixture schedules, cutsheet PDFs or photos into a per-project fixture list, using AI to read manufacturer, catalog number and type mark. Each fixture gets a standard IES file name and a link to the maker's photometry page; dropped .ies files are checked, renamed and analyzed with a polar candela plot, lumens, efficacy and beam angles. When a fixture is ambiguous it asks for the missing detail or offers options, and it flags IES files whose length doesn't match the schedule. Similar to an IES viewer or photometric file manager.">
+<title>HEI IES Fixture Library</title>
+<meta name="claude:search" content="An electrical designer's tool, organized by market sector and project, that turns pasted fixture schedules, cutsheet PDFs or photos into a per-project fixture list, using AI to read manufacturer, catalog number and type mark. Each fixture gets a standard IES file name and a link to the maker's photometry page; dropped .ies files are checked, renamed and analyzed with a polar candela plot, lumens, efficacy and beam angles. When a fixture is ambiguous it asks for the missing detail or offers options, and it flags IES files whose length doesn't match the schedule. Similar to an IES viewer or photometric file manager.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -28,6 +28,11 @@ label{font-size:13px;color:var(--mut);display:block}
 pre,.scroll{overflow-x:auto}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 18px;border-bottom:1px solid var(--line);background:#081030}
 header .grow{flex:1}
+.hl{display:inline;color:var(--mut);font-size:13px}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin:10px 0}
+.pcard{text-align:left;background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:0}
+.pcard b{display:block;font:700 15px/1.2 "Red Hat Display"}
+.pcard.cur{border-color:var(--teal)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .wrap{max-width:1400px;margin:0 auto;padding:16px}
 .grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
@@ -71,6 +76,16 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#142152}tbody tr.sel{backgroun
 .attach{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);color:var(--ink);cursor:pointer;font-size:14px}
 .attach:hover{border-color:var(--teal)}
 @media(max-width:600px){.hint{display:none}}
+.glance{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px;align-items:start;margin-top:12px}
+@media(max-width:700px){.glance{grid-template-columns:minmax(0,1fr)}}
+.photo{aspect-ratio:4/3;background:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.photo img{max-width:100%;max-height:100%;object-fit:contain}
+.photo.none{background:var(--p2);border:1.5px dashed var(--line);color:var(--mut);font-size:13px;text-align:center;padding:12px;cursor:pointer}
+.photo.none.on,.photo.none:focus{border-color:var(--teal);outline:none}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.fact{background:var(--p2);border-radius:8px;padding:7px 10px}.fact span{display:block;font-size:11.5px;color:var(--mut)}.fact b{font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+canvas.lr{width:100%;display:block;border-radius:10px;background:#0b1433}
+.ramp{height:10px;border-radius:5px;background:linear-gradient(90deg,#0b1433,#3b4fd8,#4fc1c6,#f7e463,#ffffff)}
 .pend{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:var(--p2)}
 .empty{padding:28px;text-align:center;color:var(--mut)}
 .zbar{display:grid;grid-template-columns:70px minmax(0,1fr) 110px;gap:8px;align-items:center;font-size:13px}
@@ -86,10 +101,13 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
 </head>
 <body>
 <header>
-  <h1>IES fixture library</h1>
+  <h1>HEI IES Fixture Library</h1>
   <div class="row">
-    <select id="proj" aria-label="Project"></select>
-    <button class="sm" id="newProj">New project</button>
+    <label for="sector" class="hl">1. Sector</label>
+    <select id="sector" style="width:auto"></select>
+    <label for="projName" class="hl">2. Which project is this?</label>
+    <input id="projName" list="projList" autocomplete="off" placeholder="Type a project name" style="width:230px">
+    <datalist id="projList"></datalist>
     <button class="sm" id="renProj">Rename</button>
   </div>
   <div class="grow"></div>
@@ -115,6 +133,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
           </div>
         </div>
         <div class="row" style="margin-top:6px"><button class="sm" id="manual">Add a blank fixture</button></div>
+        <form id="findEx" class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+          <label for="exQ" style="flex-basis:100%">Find existing fixture in <b id="exSec"></b></label>
+          <input id="exQ" autocomplete="off" placeholder="Type mark, maker or catalog, e.g. A1" style="flex:1;min-width:140px">
+          <button class="sm pri" type="submit">Find</button>
+        </form>
+        <div id="exRes"></div>
         <div id="extractMsg"></div>
         <div id="pending"></div>
       </section>
@@ -134,7 +158,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
     <div>
       <section class="card">
         <div class="row" style="justify-content:space-between">
-          <h2 id="libTitle">Library</h2>
+          <div class="row"><h2 id="libTitle">Library</h2><select id="viewSel" aria-label="Show fixtures from" style="width:auto"></select><button class="sm" id="makeCur" hidden>Make this my current project</button><select id="moveSec" aria-label="Move this project to another sector" style="width:auto" hidden></select></div>
           <div class="row">
             <input id="q" placeholder="Filter" aria-label="Filter fixtures" style="width:160px">
             <button class="sm" id="findAll">Find IES for all needed</button>
@@ -143,6 +167,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
             <button class="sm" id="copyList">Copy list</button>
           </div>
         </div>
+        <div id="pcards"></div>
         <div id="prog" style="margin:10px 0 4px"></div>
         <div id="libMsg"></div>
         <div class="scroll"><table class="stack" id="lib"><thead><tr><th>Type</th><th>Fixture</th><th>Schedule</th><th>IES</th><th>IES file</th></tr></thead><tbody></tbody></table></div>
@@ -154,6 +179,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
   </div>
 </div>
 
+<div class="dlg" id="cpy"><div class="card"><h2>Copy fixture to a project</h2><p class="small mut" id="cpyP"></p>
+  <label for="cpyTo">Copy to</label><select id="cpyTo"></select>
+  <div id="cpyNewBox" hidden style="margin-top:8px"><label for="cpyNew">New project name</label><input id="cpyNew" autocomplete="off"><label for="cpySec" style="margin-top:6px">Sector</label><select id="cpySec"></select></div>
+  <label for="cpyType" style="margin-top:8px">Type mark there (becomes the IES file name)</label><input id="cpyType" autocomplete="off">
+  <p class="small mut" style="margin:8px 0 0">The original stays where it is.</p>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="cpyNo">Cancel</button><button class="pri" id="cpyOk">Copy</button></div></div></div>
 <div class="dlg" id="dlg"><div class="card"><h2 id="dlgT"></h2><p class="small mut" id="dlgP"></p><input id="dlgI" autocomplete="off"><div class="row" style="margin-top:12px;justify-content:flex-end"><button id="dlgNo">Cancel</button><button class="pri" id="dlgOk">OK</button></div></div></div>
 
 <script src="ies.js"></script>
@@ -256,13 +287,19 @@ async function initStore() {
   }
 }
 
-/* ---------- projects ---------- */
-function activeId() {
-  const a = S.settings.active;
-  if (a && S.projects.has(a)) return a;
-  const first = [...S.projects.entries()].sort((x, y) => (y[1].created || 0) - (x[1].created || 0))[0];
-  return first ? first[0] : null;
-}
+/* ---------- sectors and projects ----------
+   Each project belongs to one sector. A sector's library is every fixture in every project filed under it.
+   Projects made before sectors existed have no sector and show under "Unsorted" until moved. */
+const SECTORS = ['Venue', 'Retail', 'Business', 'Walmart', 'G&D', 'Health/Community'];
+const secOf = (p) => p?.sector || '_';
+const secLabel = (k) => k === '_' ? 'Unsorted (made before sectors)' : k;
+function curSector() { const s = S.settings.sector; return s && (SECTORS.includes(s) || s === '_') ? s : SECTORS[0]; }
+function projectsIn(sec) { return [...S.projects.entries()].filter(([, p]) => secOf(p) === sec).sort((a, b) => (b[1].created || 0) - (a[1].created || 0)); }
+function activeId() { const a = S.settings.active; return a && S.projects.has(a) && secOf(S.projects.get(a)) === curSector() ? a : null; }
+function viewMode() { const v = S.vf; if (v && v !== 'cur' && v !== 'all' && !(S.projects.has(v) && secOf(S.projects.get(v)) === curSector())) return activeId() ? 'cur' : 'all'; if (v === 'cur' && !activeId()) return 'all'; return v || (activeId() ? 'cur' : 'all'); }
+function viewPids() { const v = viewMode(); if (v === 'cur') return [activeId()]; if (v === 'all') return projectsIn(curSector()).map(([id]) => id); return [v]; }
+function fixturesView() { return viewPids().flatMap(fixturesOf); }
+function namesView() { const m = new Map(); for (const pid of viewPids()) for (const [k, v] of namesFor(pid)) m.set(k, v); return m; }
 function ask(title, text, val) {
   return new Promise(res => {
     $('dlgT').textContent = title; $('dlgP').textContent = text; $('dlgI').value = val || ''; $('dlg').classList.add('on'); $('dlgI').focus();
@@ -272,16 +309,69 @@ function ask(title, text, val) {
     $('dlgI').onkeydown = (e) => { if (e.key === 'Enter') end($('dlgI').value.trim()); if (e.key === 'Escape') end(null); };
   });
 }
-async function newProject(name) {
+async function newProject(name, sector) {
   const id = 'p' + uid8();
-  await store.put('projects', id, { name: name || 'Project 1', num: '', created: Date.now() });
+  await store.put('projects', id, { name: name || 'Project 1', num: '', created: Date.now(), sector: sector === '_' ? '' : sector });
   await store.settings({ active: id });
   return id;
 }
-async function ensureProject() { return activeId() || newProject('Project 1'); }
-$('newProj').onclick = async () => { const n = await ask('New project', 'Name it the way you file it, for example “KCI Terminal B – 24-0318”.', ''); if (n) { await newProject(n); S.sel = null; render(); } };
-$('renProj').onclick = async () => { const id = activeId(); if (!id) return; const p = S.projects.get(id); const n = await ask('Rename project', 'New name for this project.', p.name); if (n) await store.put('projects', id, { ...p, name: n }); };
-$('proj').onchange = async (e) => { S.sel = null; await store.settings({ active: e.target.value }); render(); };
+async function openProject(name) {
+  const sec = curSector();
+  const hit = projectsIn(sec).find(([, p]) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+  S.sel = null; S.vf = 'cur';
+  if (hit) { await store.settings({ active: hit[0] }); render(); return hit[0]; }
+  const id = await newProject(name.trim(), sec);
+  $('libMsg').innerHTML = '<div class="msg good">Started project “' + esc(name.trim()) + '” in ' + esc(secLabel(sec)) + '. Fixtures you add now are filed under it.</div>';
+  render(); return id;
+}
+async function ensureProject() {
+  const a = activeId(); if (a) return a;
+  let n = $('projName').value.trim();
+  if (!n) n = await ask('Which project is this?', 'Name the project so its fixtures are filed together under ' + secLabel(curSector()) + '.', '');
+  return n ? openProject(n) : null;
+}
+$('sector').onchange = async (e) => { S.sel = null; S.view = null; S.vf = 'all'; $('exRes').innerHTML = ''; $('exQ').value = ''; await store.settings({ sector: e.target.value, active: null }); render(); };
+$('projName').onchange = async () => { const n = $('projName').value.trim(); if (!n) { S.sel = null; await store.settings({ active: null }); render(); return; } if (S.projects.get(activeId())?.name !== n) await openProject(n); };
+$('projName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('projName').blur(); } };
+$('renProj').onclick = async () => { const id = activeId(); if (!id) return; const p = S.projects.get(id); const n = await ask('Rename project', 'New name for this project.', p.name); if (n) await store.put('projects', id, { ...p, name: n }); render(); };
+$('viewSel').onchange = (e) => { S.vf = e.target.value; S.sel = null; render(); };
+$('makeCur').onclick = async () => { const v = viewMode(); if (v === 'cur' || v === 'all') return; S.vf = 'cur'; await store.settings({ active: v }); render(); };
+$('moveSec').onchange = async (e) => { const id = activeId(), sec = e.target.value; if (!id || !sec) return; const p = S.projects.get(id); await store.put('projects', id, { ...p, sector: sec }); await store.settings({ sector: sec, active: id }); render(); };
+function copyDialog(id) {
+  const src = S.fixtures.get(id); if (!src) return;
+  const groups = SECTORS.concat([...S.projects.values()].some(p => !p.sector) ? ['_'] : []);
+  const cur = activeId();
+  $('cpyP').textContent = 'Copying ' + [src.type, src.mfr, src.cat].filter(Boolean).join(' ') + ' from ' + (S.projects.get(src.pid)?.name || 'its project') + (src.ies ? ', with its IES file.' : '.');
+  $('cpyTo').innerHTML = groups.map(g => { const ps = projectsIn(g).filter(([pid]) => pid !== src.pid); return ps.length ? '<optgroup label="' + esc(secLabel(g)) + '">' + ps.map(([pid, p]) => '<option value="' + esc(pid) + '"' + (pid === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</optgroup>' : ''; }).join('') + '<option value="__new">+ New project…</option>';
+  if (!cur || cur === src.pid) { const first = $('cpyTo').querySelector('option'); if (first) first.selected = true; }
+  $('cpySec').innerHTML = SECTORS.map(k => '<option' + (k === curSector() ? ' selected' : '') + '>' + esc(k) + '</option>').join('');
+  $('cpyType').value = src.type || ''; $('cpyNew').value = '';
+  const sync = () => { $('cpyNewBox').hidden = $('cpyTo').value !== '__new'; };
+  $('cpyTo').onchange = sync; sync();
+  $('cpy').classList.add('on'); $('cpyTo').focus();
+  const close = () => $('cpy').classList.remove('on');
+  $('cpyNo').onclick = close;
+  $('cpyOk').onclick = async () => {
+    let dest = $('cpyTo').value;
+    if (dest === '__new') {
+      const n = $('cpyNew').value.trim(); if (!n) { $('cpyNew').focus(); return; }
+      const sec = $('cpySec').value, hit = projectsIn(sec).find(([, p]) => p.name.trim().toLowerCase() === n.toLowerCase());
+      if (hit) dest = hit[0]; else { dest = 'p' + uid8(); await store.put('projects', dest, { name: n, num: '', created: Date.now(), sector: sec }); }
+    }
+    close();
+    await copyFixture(id, dest, $('cpyType').value.trim());
+  };
+}
+async function copyFixture(id, pid, type) {
+  const src = S.fixtures.get(id); if (!src || !S.projects.get(pid)) return;
+  const nid = 'f' + uid8();
+  const copy = { ...src, pid, type, created: Date.now(), from: { pid: src.pid, id } };
+  if (src.ies) { const v = await store.getIes(id); if (v?.text) await store.putIes(nid, v); else copy.ies = { ...src.ies, kept: false }; }
+  await store.put('fixtures', nid, copy);
+  const dp = S.projects.get(pid);
+  $('libMsg').innerHTML = '<div class="msg good">' + esc((type || src.cat || 'Fixture') + ' copied into ' + dp.name + ' (' + secLabel(secOf(dp)) + ')' + (src.ies ? ' with its IES file.' : '.') + ' The original is unchanged.') + '</div>';
+  render();
+}
 
 /* ---------- file naming ---------- */
 function syncTplInputs() {}
@@ -306,12 +396,12 @@ function fixturesOf(pid) {
   return [...S.fixtures.entries()].filter(([, f]) => f.pid === pid).map(([id, f]) => ({ ...f, id }))
     .sort((a, b) => (!a.type - !b.type) || String(a.type || '').localeCompare(String(b.type || ''), undefined, { numeric: true, sensitivity: 'base' }) || (a.created || 0) - (b.created || 0));
 }
-const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'optic', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
+const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'optic', 'photo', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
 async function addFixture(d, src) {
-  const pid = await ensureProject();
+  const pid = await ensureProject(); if (!pid) return null;
   const id = 'f' + uid8();
   const fx = { pid, created: Date.now(), src: src || 'manual' };
-  for (const k of FIELDS) fx[k] = d[k] ?? (k === 'lumens' || k === 'watts' || k === 'lenFt' ? null : '');
+  for (const k of FIELDS) fx[k] = d[k] ?? (k === 'lumens' || k === 'watts' || k === 'lenFt' || k === 'photo' ? null : '');
   if (needsInfo(d.open)) fx.open = d.open;
   await store.put('fixtures', id, fx);
   return id;
@@ -337,7 +427,7 @@ $('srcFiles').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (!b
 function clipFiles(e) { const out = []; for (const it of e.clipboardData?.items || []) if (it.kind === 'file') { const f = it.getAsFile(); if (f && okFile(f)) out.push(f); } return out; }
 $('src').addEventListener('paste', (e) => { const fl = clipFiles(e); if (fl.length) { e.preventDefault(); addFiles(fl); } });
 document.addEventListener('paste', (e) => {
-  if (e.target === $('src') || e.defaultPrevented) return;
+  if (e.target === $('src') || e.defaultPrevented || e.target?.closest?.('#photoBox')) return;
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   const fl = clipFiles(e); if (fl.length) { e.preventDefault(); addFiles(fl); $('src').focus(); }
 });
@@ -456,6 +546,7 @@ async function tileImage(file, maxTiles) {
 $('extract').onclick = async () => {
   const text = $('src').value.trim();
   if (!text && !files.length) { $('extractMsg').innerHTML = '<div class="msg warn">Paste some schedule or spec text, or add a cutsheet or photo first.</div>'; return; }
+  if (!await ensureProject()) { $('extractMsg').innerHTML = '<div class="msg warn">Type which project this is at the top first, so the fixtures are filed under it.</div>'; return; }
   sample = sample || await (self.claude?.use ? claude.use('sample') : null);
   if (!sample) { $('extractMsg').innerHTML = '<div class="msg err">AI reading isn’t available in this view. You can still add fixtures with “Add blank row”.</div>'; return; }
   const lim = await sample.limits().catch(() => null);
@@ -491,12 +582,14 @@ $('extract').onclick = async () => {
     const list = Array.isArray(out?.fixtures) ? out.fixtures : Array.isArray(out) ? out : [];
     const bid = uid8(); lastSrc = { id: bid, text: [text, pdfText].filter(Boolean).join('\n\n'), imgs: imgs.slice() };
     const items = list.map(x => toItem(x, { pk: uid8(), bid }));
+    const onePhoto = files.length === 1 && items.length === 1 && imgs.length ? imgs[0] : null;
     const rows = numv(out?.rows_seen);
     const clear = items.filter(p => !needsInfo(p.open) && p.open?.conf !== 'low' && p.open?.conf !== 'medium' && !dupOf(p));
     const hold = items.filter(p => !clear.includes(p));
     S.pending = hold.concat(S.pending.filter(p => !items.includes(p)));
     const added = [];
-    for (const p of clear) added.push(await addFixture(p, 'ai'));
+    for (const p of clear) { const id = await addFixture(p, 'ai'); if (id) added.push(id); }
+    if (onePhoto) { const tgt = added[0] || null; if (tgt) setPhoto(tgt, onePhoto); else if (hold[0]) { const a = await assetsNs(); if (a) a.upload(await shrink(onePhoto, 1200), { type: 'image/jpeg' }).then(r => { hold[0].photo = r.id; }).catch(() => {}); } }
     if (added.length) { if (added.length === 1) S.sel = added[0]; queueFind(added); }
     let m = items.length ? 'Read ' + items.length + ' fixture' + (items.length > 1 ? 's' : '') + (rows && rows !== items.length ? ' from ' + rows + ' rows' : '') + '. ' : '';
     if (rows && rows > items.length) m += 'Some rows didn’t come back as fixtures, so compare against the schedule. ';
@@ -511,7 +604,7 @@ $('extract').onclick = async () => {
   } finally { $('extract').disabled = false; $('stop').hidden = true; ctl = null; }
 };
 $('stop').onclick = () => ctl?.abort();
-$('manual').onclick = async () => { const id = await addFixture({}, 'manual'); S.sel = id; render(); $('detail').scrollIntoView({ behavior: 'smooth' }); };
+$('manual').onclick = async () => { const id = await addFixture({}, 'manual'); if (!id) return; S.sel = id; render(); $('detail').scrollIntoView({ behavior: 'smooth' }); };
 
 function dupOf(p) {
   const pid = activeId(); if (!pid || !p.cat) return null;
@@ -684,7 +777,7 @@ async function intakeIes(list, targetId) {
     let f;
     try { f = IES.parse(g.text); f._name = g.name; } catch (e) { S.tray.push({ k: uid8(), name: g.name, err: e.message }); continue; }
     if (targetId) { await attach(targetId, g, f); continue; }
-    const cands = pid ? fixturesOf(pid).map(fx => ({ fx, s: matchScore(fx, f) })).filter(c => c.s >= 50).sort((x, y) => y.s - x.s) : [];
+    const cands = fixturesView().length ? fixturesView().map(fx => ({ fx, s: matchScore(fx, f) })).filter(c => c.s >= 50).sort((x, y) => y.s - x.s) : [];
     const best = cands[0];
     if (best && (!cands[1] || best.s - cands[1].s >= 10) && !best.fx.ies) { await attach(best.fx.id, g, f); S.tray.push({ k: uid8(), name: g.name, done: best.fx.id }); }
     else S.tray.push({ k: uid8(), name: g.name, text: g.text, f, guess: best?.fx.id || null });
@@ -711,7 +804,7 @@ async function attach(id, g, f) {
 }
 function trayMsg(t, cls) { $('tray').insertAdjacentHTML('afterbegin', '<div class="msg ' + (cls || '') + '">' + esc(t) + '</div>'); }
 function renderTray() {
-  const pid = activeId(); const fxs = pid ? fixturesOf(pid) : [];
+  const fxs = fixturesView();
   const opts = (sel) => '<option value="">Attach to…</option>' + fxs.map(fx => '<option value="' + esc(fx.id) + '"' + (fx.id === sel ? ' selected' : '') + '>' + esc((fx.type || '—') + ' · ' + (fx.cat || fx.mfr || 'unnamed')) + (fx.ies ? ' (replace)' : '') + '</option>').join('');
   $('tray').innerHTML = S.tray.map(t => {
     if (t.err) return '<div class="pend"><div class="small"><b>' + esc(t.name) + '</b></div><div class="small" style="color:#ff9b88">Not a valid IES file: ' + esc(t.err) + '</div><button class="sm" data-a="x" data-k="' + t.k + '" style="margin-top:6px">Dismiss</button></div>';
@@ -818,39 +911,44 @@ async function dl(filename, data) {
   catch (e) { if (e?.code !== 'declined') showErr({ message: 'The download didn’t go through (' + (e?.code || 'error') + ').' }); return false; }
 }
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-function scheduleRows(pid) {
-  const names = namesFor(pid);
-  const head = ['Type', 'Manufacturer', 'Catalog', 'Description', 'Size', 'Length ft', 'Needs info', 'Lamp', 'Schedule lumens', 'Schedule watts', 'CCT', 'Voltage', 'Mounting', 'IES status', 'IES file name', 'Original IES file', 'Maker in IES file', 'Catalog in IES file', 'IES lumens', 'IES length ft', 'IES input watts', 'IES lm/W', 'Max cd', 'Beam C0-180', 'Beam C90-270', 'Photometry page', 'Notes'];
-  const rows = fixturesOf(pid).map(fx => {
+function scheduleRows(pids) {
+  pids = [].concat(pids); const names = new Map(); pids.forEach(p => namesFor(p).forEach((v, k) => names.set(k, v)));
+  const head = ['Sector', 'Project', 'Type', 'Manufacturer', 'Catalog', 'Description', 'Size', 'Length ft', 'Needs info', 'Lamp', 'Schedule lumens', 'Schedule watts', 'CCT', 'Voltage', 'Mounting', 'IES status', 'IES file name', 'Original IES file', 'Maker in IES file', 'Catalog in IES file', 'IES lumens', 'IES length ft', 'IES input watts', 'IES lm/W', 'Max cd', 'Beam C0-180', 'Beam C90-270', 'Photometry page', 'Notes'];
+  const rows = pids.flatMap(fixturesOf).map(fx => {
     const s = fx.ies?.s;
-    return [fx.type, fx.mfr, fx.cat, fx.desc, fx.size, fx.lenFt, needsInfo(fx.open) ? [fx.open.partial ? 'catalog incomplete' : '', ...(fx.open.missing || [])].filter(Boolean).join('; ') : '', fx.lamp, fx.lumens, fx.watts, fx.cct, fx.volts, fx.mount, fx.ies ? 'Found' : 'Needed', fx.ies ? names.get(fx.id) : names.get(fx.id) + ' (planned)', fx.ies?.orig || '', s?.mfr || '', s?.cat || s?.lum || '',
+    const pr = S.projects.get(fx.pid);
+    return [secLabel(secOf(pr)), pr?.name || '', fx.type, fx.mfr, fx.cat, fx.desc, fx.size, fx.lenFt, needsInfo(fx.open) ? [fx.open.partial ? 'catalog incomplete' : '', ...(fx.open.missing || [])].filter(Boolean).join('; ') : '', fx.lamp, fx.lumens, fx.watts, fx.cct, fx.volts, fx.mount, fx.ies ? 'Found' : 'Needed', fx.ies ? names.get(fx.id) : names.get(fx.id) + ' (planned)', fx.ies?.orig || '', s?.mfr || '', s?.cat || s?.lum || '',
       s ? Math.round(s.lumens) : '', iesLenFt(s) ? iesLenFt(s).toFixed(2) : '', s?.watts || '', s?.efficacy ? s.efficacy.toFixed(1) : '', s ? Math.round(s.maxCd) : '', s?.beam?.[0]?.b != null ? s.beam[0].b.toFixed(1) : '', s?.beam?.[1]?.b != null ? s.beam[1].b.toFixed(1) : '', fx.links?.page || '', fx.notes];
   });
   return [head, ...rows];
 }
+const viewSlug = () => { const v = viewMode(); return (v === 'all' ? curSector() + '-library' : projSlug(viewPids()[0])).replace(/[\\/:*?"<>|#%&]+/g, '').replace(/\s+/g, '-'); };
 const projSlug = (pid) => (S.projects.get(pid)?.name || 'project').replace(/[\\/:*?"<>|#%]+/g, '').trim().replace(/\s+/g, '-') || 'project';
-$('findAll').onclick = () => { const pid = activeId(); if (!pid) return; const ids = fixturesOf(pid).filter(f => !f.ies && !f.links?.page && !f.links?.ies && (f.cat || f.mfr)).map(f => f.id); if (!ids.length) { $('libMsg').innerHTML = '<div class="msg">Every fixture already has an IES file or a found page.</div>'; return; } queueFind(ids); };
-$('expCsv').onclick = async () => { const pid = activeId(); if (!pid) return; await dl(projSlug(pid) + '_fixture-schedule.csv', scheduleRows(pid).map(r => r.map(csvCell).join(',')).join('\r\n')); };
+$('findAll').onclick = () => { const ids = fixturesView().filter(f => !f.ies && !f.links?.page && !f.links?.ies && (f.cat || f.mfr)).map(f => f.id); if (!ids.length) { $('libMsg').innerHTML = '<div class="msg">Every fixture already has an IES file or a found page.</div>'; return; } queueFind(ids); };
+$('expCsv').onclick = async () => { if (!viewPids().length) return; await dl(viewSlug() + '_fixture-schedule.csv', scheduleRows(viewPids()).map(r => r.map(csvCell).join(',')).join('\r\n')); };
 $('copyList').onclick = async () => {
-  const pid = activeId(); if (!pid) return;
-  const txt = scheduleRows(pid).map(r => r.map(v => String(v ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
+  if (!viewPids().length) return;
+  const txt = scheduleRows(viewPids()).map(r => r.map(v => String(v ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
   try { await navigator.clipboard.writeText(txt); $('libMsg').innerHTML = '<div class="msg good">Copied. It pastes into Excel as columns.</div>'; }
   catch { $('libMsg').innerHTML = '<div class="msg err">Copy was blocked here. Use Schedule .csv instead.</div>'; }
 };
 $('expZip').onclick = async () => {
-  const pid = activeId(); if (!pid) return;
+  const pids = viewPids(); if (!pids.length) return;
   const btn = $('expZip'); btn.disabled = true;
   try {
-    const Z = await zipLib(); const z = new Z(); const names = namesFor(pid); const dir = z.folder(projSlug(pid) + '_IES');
+    const Z = await zipLib(); const z = new Z(); const root = z.folder(viewSlug() + '_IES');
     let n = 0, missing = [];
-    for (const fx of fixturesOf(pid)) {
-      if (!fx.ies) continue;
-      const v = await store.getIes(fx.id);
-      if (v?.text) { dir.file(names.get(fx.id), v.text); n++; } else missing.push(fx.type || fx.cat);
+    for (const pid of pids) {
+      const names = namesFor(pid), dir = pids.length > 1 ? root.folder(projSlug(pid)) : root;
+      for (const fx of fixturesOf(pid)) {
+        if (!fx.ies) continue;
+        const v = await store.getIes(fx.id);
+        if (v?.text) { dir.file(names.get(fx.id), v.text); n++; } else missing.push(fx.type || fx.cat);
+      }
     }
-    dir.file('fixture-schedule.csv', scheduleRows(pid).map(r => r.map(csvCell).join(',')).join('\r\n'));
+    root.file('fixture-schedule.csv', scheduleRows(pids).map(r => r.map(csvCell).join(',')).join('\r\n'));
     const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-    const ok = await dl(projSlug(pid) + '_IES.zip', blob);
+    const ok = await dl(viewSlug() + '_IES.zip', blob);
     if (ok) $('libMsg').innerHTML = '<div class="msg good">Package has ' + n + ' IES file' + (n === 1 ? '' : 's') + ' and the schedule.' + (missing.length ? ' Not stored, so left out: ' + esc(missing.join(', ')) + '.' : '') + '</div>';
   } catch (e) { showErr(e); } finally { btn.disabled = false; }
 };
@@ -881,34 +979,48 @@ function polar(el, f) {
 
 /* ---------- render ---------- */
 function render() {
-  const pid = activeId();
-  const projs = [...S.projects.entries()].sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
-  $('proj').innerHTML = projs.length ? projs.map(([id, p]) => '<option value="' + esc(id) + '"' + (id === pid ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') : '<option>No project yet</option>';
-  $('proj').disabled = !projs.length; $('renProj').disabled = !projs.length;
-  $('libTitle').textContent = pid ? S.projects.get(pid).name : 'Library';
+  const pid = activeId(), sec = curSector();
+  const secs = SECTORS.concat([...S.projects.values()].some(p => !p.sector) ? ['_'] : []);
+  $('sector').innerHTML = secs.map(k => '<option value="' + esc(k) + '"' + (k === sec ? ' selected' : '') + '>' + esc(secLabel(k)) + '</option>').join('');
+  const projs = projectsIn(sec);
+  $('projList').innerHTML = projs.map(([, p]) => '<option value="' + esc(p.name) + '"></option>').join('');
+  if (document.activeElement !== $('projName')) $('projName').value = pid ? S.projects.get(pid).name : '';
+  $('projName').placeholder = projs.length ? 'Type or pick a project' : 'Type a project name';
+  $('renProj').disabled = !pid;
+  const v = viewMode();
+  $('viewSel').innerHTML = (pid ? '<option value="cur"' + (v === 'cur' ? ' selected' : '') + '>This project</option>' : '') +
+    '<option value="all"' + (v === 'all' ? ' selected' : '') + '>All ' + esc(sec === '_' ? 'unsorted' : sec) + ' projects (' + projs.length + ')</option>' +
+    projs.filter(([id]) => id !== pid).map(([id, p]) => '<option value="' + esc(id) + '"' + (v === id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  $('makeCur').hidden = v === 'cur' || v === 'all';
+  $('moveSec').hidden = !pid || v !== 'cur';
+  $('moveSec').innerHTML = '<option value="">Move project to…</option>' + SECTORS.filter(k => k !== sec).map(k => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join('');
+  $('exSec').textContent = secLabel(sec);
+  $('libTitle').textContent = v === 'cur' ? S.projects.get(pid).name : v === 'all' ? secLabel(sec) + ' projects' : (S.projects.get(v)?.name || 'Library');
+  $('pcards').innerHTML = v === 'all' && projs.length ? '<div class="pcards">' + projs.map(([id, p]) => { const fx = fixturesOf(id), n = fx.filter(f => f.ies).length; return '<button class="pcard' + (id === pid ? ' cur' : '') + '" data-open="' + esc(id) + '"><b>' + esc(p.name) + '</b><span class="small mut">' + fx.length + ' fixture' + (fx.length === 1 ? '' : 's') + ' · ' + n + ' IES' + (id === pid ? ' · current' : '') + '</span></button>'; }).join('') + '</div><h3>All fixtures in ' + esc(secLabel(sec)) + '</h3>' : '';
   renderLib(pid); renderDetail(pid); renderTray();
 }
+$('pcards').onclick = (e) => { const b = e.target.closest('[data-open]'); if (!b) return; S.vf = b.dataset.open === activeId() ? 'cur' : b.dataset.open; S.sel = null; render(); };
 function renderLib(pid) {
   const tb = $('lib').tBodies[0];
   if (!S.loaded) { tb.innerHTML = ''; $('libEmpty').innerHTML = '<div class="empty">Loading your library…</div>'; $('prog').innerHTML = ''; return; }
-  const all = pid ? fixturesOf(pid) : [];
+  const all = fixturesView(), many = viewMode() === 'all';
   const q = norm($('q').value);
   const list = q ? all.filter(f => norm([f.type, f.mfr, f.cat, f.desc].join(' ')).includes(q)) : all;
-  const names = pid ? namesFor(pid) : new Map();
+  const names = namesView();
   const have = all.filter(f => f.ies).length;
   $('prog').innerHTML = all.length ? '<div class="row small" style="justify-content:space-between;margin-bottom:6px"><span><b>' + all.length + '</b> fixture' + (all.length > 1 ? 's' : '') + ' · <span style="color:var(--teal)">' + have + ' with IES</span> · <span style="color:var(--yel)">' + (all.length - have) + ' needed</span></span><span class="mut">' + Math.round(100 * have / all.length) + '% complete</span></div><div class="bar"><i style="width:' + (100 * have / all.length) + '%"></i></div>' : '';
-  $('libEmpty').innerHTML = all.length ? '' : '<div class="empty">No fixtures yet. Paste a schedule or add a cutsheet on the left, or drop IES files to start a library from them.</div>';
+  $('libEmpty').innerHTML = all.length ? '' : '<div class="empty">' + (viewMode() === 'all' ? 'Nothing saved in ' + esc(secLabel(curSector())) + ' yet. Type which project this is at the top, then add fixtures; they build up this sector’s library.' : 'No fixtures in this project yet. Paste a schedule or add a cutsheet on the left, or pick “All ' + esc(curSector()) + ' projects” above to reuse fixtures from earlier jobs.') + '</div>';
   tb.innerHTML = list.map(fx => {
     const s = fx.ies?.s; const chk = checks(fx);
-    return '<tr data-id="' + esc(fx.id) + '"' + (fx.id === S.sel ? ' class="sel"' : '') + '><td class="tm">' + esc(fx.type || '—') + '</td>' +
+    return '<tr data-id="' + esc(fx.id) + '"' + (fx.id === S.sel ? ' class="sel"' : '') + '><td><span class="tm">' + esc(fx.type || '—') + '</span>' + (many ? '<div class="small mut">' + esc(S.projects.get(fx.pid)?.name || '') + '</div>' : '') + '</td>' +
       '<td><div>' + esc(fx.mfr || 'Maker not set') + ' <b>' + esc(fx.cat || '') + '</b></div><div class="small mut">' + esc(fx.desc || '') + '</div></td>' +
       '<td class="num small">' + (fx.lumens ? nf(fx.lumens) + ' lm' : '–') + '<br>' + (fx.watts ? nf(fx.watts, 1) + ' W' : '') + (fx.lenFt ? '<br>' + ft(fx.lenFt) + '' : '') + '</td>' +
       '<td>' + (Q.cur === fx.id ? '<div class="small" style="color:var(--teal)">Searching…</div>' : Q.list.includes(fx.id) ? '<div class="small mut">Queued</div>' : (!fx.ies && (fx.links?.page || fx.links?.ies) ? '<div class="small" style="color:var(--teal)">Page found</div>' : '')) + (fx.ies ? '<span class="badge b-ok">Found</span>' + (s ? '<div class="small num mut">' + nf(s.lumens) + ' lm' + (s.efficacy ? ' · ' + nf(s.efficacy) + ' lm/W' : '') + '</div>' : '') : '<span class="badge b-need">Needed</span>') +
       (chk.length ? '<div><span class="badge b-warn">Check</span></div>' : '') + (needsInfo(fx.open) ? '<div><span class="badge b-need">Needs info</span></div>' : '') + '</td>' +
-      '<td><div class="tm" style="font-size:14px">' + esc(names.get(fx.id) || '') + '</div>' + fileProof(fx, chk) + '</td></tr>';
+      '<td><div class="tm" style="font-size:14px">' + esc(names.get(fx.id) || '') + '</div>' + fileProof(fx, chk) + '<button class="sm" data-use="' + esc(fx.id) + '" style="margin-top:4px">Copy to project</button>' + '</td></tr>';
   }).join('');
 }
-$('lib').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; S.sel = tr.dataset.id; S.view = null; render(); if (innerWidth < 900) $('detail').scrollIntoView({ behavior: 'smooth' }); };
+$('lib').onclick = (e) => { const u = e.target.closest('[data-use]'); if (u) { copyDialog(u.dataset.use); return; } const tr = e.target.closest('tr[data-id]'); if (!tr) return; S.sel = tr.dataset.id; S.view = null; render(); if (innerWidth < 900) $('detail').scrollIntoView({ behavior: 'smooth' }); };
 $('q').oninput = () => renderLib(activeId());
 
 function iesLenFt(s) { if (!s?.dims) return null; const k = s.dims.u === 'm' ? 3.28084 : 1; const L = Math.max(s.dims.w, s.dims.l) * k; return L > 0 ? L : null; }
@@ -951,9 +1063,9 @@ function renderDetail(pid) {
   const el = $('detail');
   if (S.view) { el.hidden = false; el.innerHTML = '<div class="row" style="justify-content:space-between"><h2>' + esc(S.view.name) + '</h2><span class="badge b-need">Not filed yet</span></div><p class="small mut">Viewing only. Attach it to a fixture from the IES tray to file it.</p><div id="anBox"></div>'; analyzer($('anBox'), S.view.f, null); return; }
   const fx = S.sel && S.fixtures.get(S.sel);
-  if (!fx || fx.pid !== pid) { el.hidden = !S.loaded; el.innerHTML = '<div class="empty">Pick a fixture in the library to edit it, find its photometry and see its IES analysis.</div>'; return; }
+  if (!fx || secOf(S.projects.get(fx.pid)) !== curSector()) { el.hidden = !S.loaded; el.innerHTML = '<div class="empty">Pick a fixture in the library to edit it, find its photometry and see its IES analysis.</div>'; return; }
   el.hidden = false;
-  const id = S.sel, name = namesFor(pid).get(id);
+  const id = S.sel, name = namesFor(fx.pid).get(id);
   const L = fx.links || {}, sl = searchLinks(fx);
   const inp = (k, l, t) => '<div><label for="d_' + k + '">' + l + '</label><input id="d_' + k + '" data-k="' + k + '" ' + (t ? 'inputmode="decimal"' : '') + ' value="' + esc(fx[k] ?? '') + '" autocomplete="off"></div>';
   const busy = S.busy && S.busy.id === id ? '<div class="msg ' + (S.busy.err ? 'err' : '') + '">' + esc(S.busy.msg) + '</div>' : '';
@@ -962,8 +1074,10 @@ function renderDetail(pid) {
   el.innerHTML =
     '<div class="row" style="justify-content:space-between"><h2><span class="tm" style="font-size:20px">' + esc(fx.type || '—') + '</span> ' + esc(fx.mfr || '') + ' ' + esc(fx.cat || '') + '</h2>' +
     (fx.ies ? '<span class="badge b-ok">IES found</span>' : '<span class="badge b-need">IES needed</span>') + '</div>' +
+    '<div class="row small" style="margin-top:6px"><span class="mut">' + esc(secLabel(secOf(S.projects.get(fx.pid)))) + ' › ' + esc(S.projects.get(fx.pid)?.name || '') + (fx.pid !== pid ? ' (not your current project)' : '') + '</span><button class="sm" data-cpy="' + esc(id) + '">Copy to another project</button></div>' +
+    glance(fx) +
     openBlock(fx.open, 'f:' + id) +
-    '<div class="form" style="margin-top:12px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div>' +
+    '<details id="editBox"' + (!fx.ies || needsInfo(fx.open) ? ' open' : '') + '><summary>Edit fixture info</summary><div class="form" style="margin-top:6px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div></details>' +
     '<div class="msg" style="margin-top:12px">File name: <b>' + esc(name) + '</b>' + (fx.ies?.orig ? ' <span class="mut">(renamed from ' + esc(fx.ies.orig) + ')</span>' : '') + fileProof(fx, checks(fx)) + '</div>' +
     '<h3 style="margin-top:16px">Photometry</h3>' +
     (fx.ies ? '' : '<p class="small mut" style="margin:4px 0">This page can’t download files from maker sites, because browsers block that. Open a link below, download the .ies (or the photometry .zip), and drop it here. It gets checked, renamed and filed.</p>') +
@@ -981,6 +1095,8 @@ function renderDetail(pid) {
     '<div class="row" style="margin-top:14px;justify-content:space-between"><span class="row">' + (fx.ies ? '<button class="sm" id="dlOne">Download renamed .ies (zip)</button><button class="sm" id="copyName">Copy file name</button><button class="sm danger" id="rmIes">Remove IES</button>' : '<button class="sm" id="copyName">Copy file name</button>') + '</span><button class="sm danger" id="delFx">Delete fixture</button></div>';
   el.querySelectorAll('.form input').forEach(i => i.onchange = () => { const k = i.dataset.k; let v = i.value.trim(); if (k === 'lumens' || k === 'watts' || k === 'lenFt') { v = parseFloat(v.replace(/,/g, '')); if (!isFinite(v)) v = null; } saveFixture(id, { [k]: v }); });
   $('findBtn').onclick = () => findPhotometry(id);
+  el.querySelector('[data-cpy]').onclick = () => copyDialog(id);
+  wirePhoto(id);
   $('oneFile').onchange = (e) => { intakeIes([...e.target.files], id); e.target.value = ''; };
   dropZone($('oneDrop'), (fl) => intakeIes([...fl].slice(0, 1), id));
   $('copyName').onclick = async () => { try { await navigator.clipboard.writeText(name); $('copyName').textContent = 'Copied'; } catch { } };
@@ -991,6 +1107,62 @@ function renderDetail(pid) {
     const box = $('anBox');
     if (S.parsed.has(id)) analyzer(box, S.parsed.get(id), fx);
     else { box.innerHTML = '<div class="mut small">Loading IES analysis…</div>'; parsedFor(id).then(f => { if (S.sel !== id || !document.body.contains(box)) return; if (f) analyzer(box, f, fx); else box.innerHTML = summaryOnly(fx); }); }
+  }
+}
+function distClass(s) {
+  const b = (s?.beam || []).map(x => x.b).filter(x => x != null);
+  if (!b.length) return '';
+  const a = b.reduce((x, y) => x + y, 0) / b.length;
+  const kind = a <= 20 ? 'Narrow spot' : a <= 40 ? 'Spot / narrow flood' : a <= 70 ? 'Medium flood' : a <= 100 ? 'Wide flood' : 'Very wide';
+  const asym = b.length > 1 && Math.max(...b) / Math.max(1e-6, Math.min(...b)) > 1.25;
+  return kind + (asym ? ', asymmetric' : '');
+}
+function glance(fx) {
+  const s = fx.ies?.s, f = S.parsed.get(fx.id);
+  const fact = (l, v) => v ? '<div class="fact"><span>' + esc(l) + '</span><b>' + esc(v) + '</b></div>' : '';
+  const up = f?.calc?.up != null && f.calc.lumens > 0 ? f.calc.up / f.calc.lumens : null;
+  const d = s?.dims;
+  const facts = [
+    fact('Type mark', fx.type), fact('Manufacturer', fx.mfr || s?.mfr), fact('Catalog', fx.cat || s?.cat), fact('Description', fx.desc || s?.lum),
+    fact('Lumens', s ? nf(s.lumens) + ' lm (IES)' : fx.lumens ? nf(fx.lumens) + ' lm (schedule)' : ''),
+    fact('Input watts', s?.watts ? nf(s.watts, 1) + ' W (IES)' : fx.watts ? nf(fx.watts, 1) + ' W (schedule)' : ''),
+    fact('Efficacy', s?.efficacy ? nf(s.efficacy, 1) + ' lm/W' : ''),
+    fact('Max candela', s ? nf(s.maxCd) + ' cd at ' + (s.type === 'C' ? 'γ ' + nf(s.maxV, 1) + '°, C ' + nf(s.maxH, 1) + '°' : 'H ' + nf(s.maxH, 1) + '°, V ' + nf(s.maxV, 1) + '°') : ''),
+    fact('Beam / field', s?.beam?.length ? s.beam.slice(0, 2).map(x => (x.b == null ? '–' : nf(x.b, 0) + '°') + ' / ' + (x.f == null ? '–' : nf(x.f, 0) + '°')).join(', ') : ''),
+    fact('Distribution', s ? distClass(s) + (up != null && up > 0.02 ? ' · ' + nf(100 * up) + '% up' : '') : fx.optic),
+    fact('Color temp', fx.cct), fact('Mounting', fx.mount), fact('Size / length', [fx.size, fx.lenFt ? ft(fx.lenFt) : ''].filter(Boolean).join(' · ')),
+    fact('Luminous shape', d ? d.shape + ' ' + nf(d.w, 2) + ' × ' + nf(d.l, 2) + ' ' + d.u : ''), fact('Photometry', s ? 'Type ' + s.type + ' · ' + (s.abs ? 'absolute' : 'relative') : ''), fact('Voltage', fx.volts),
+  ].join('');
+  const ph = fx.photo ? '<div class="photo" id="photoBox"><img alt="Fixture photo" src="/_blob/' + encodeURIComponent(fx.photo) + '"></div><div class="row" style="margin-top:6px"><button class="sm" id="photoChange">Change photo</button><button class="sm" id="photoRm">Remove</button></div>'
+    : '<div class="photo none" id="photoBox" tabindex="0" role="button" aria-label="Add a fixture photo">No fixture photo yet.<br>Click here and paste (Ctrl+V), drop, or choose an image or cutsheet page.' + (fx.links?.page ? '<br><br>The product page found by search has photos.' : '') + '</div>';
+  return '<div class="glance"><div>' + ph + '<input type="file" id="photoFile" accept="image/*" hidden><div id="photoMsg" class="small mut"></div></div><div class="facts">' + facts + '</div></div>';
+}
+let ASSETS;
+async function assetsNs() { if (ASSETS === undefined) ASSETS = self.claude?.use ? await claude.use('assets').catch(() => null) : null; return ASSETS; }
+async function shrink(blob, max) {
+  try { const b = await createImageBitmap(blob); const k = Math.min(1, max / Math.max(b.width, b.height)); const c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); } catch { return blob; }
+}
+async function setPhoto(id, blob) {
+  const a = await assetsNs();
+  if (!a) { const m = $('photoMsg'); if (m) m.textContent = 'Photos can’t be saved in this view.'; return false; }
+  try { const r = await a.upload(await shrink(blob, 1200), { type: 'image/jpeg' }); await saveFixture(id, { photo: r.id }); render(); return true; }
+  catch (e) { const m = $('photoMsg'); if (m) m.textContent = 'The photo didn’t save (' + (e?.code || 'error') + ').'; return false; }
+}
+function wirePhoto(id) {
+  const box = $('photoBox'); if (!box) return;
+  const pick = () => $('photoFile').click();
+  $('photoFile').onchange = (e) => { const f = e.target.files[0]; if (f) setPhoto(id, f); e.target.value = ''; };
+  if ($('photoChange')) $('photoChange').onclick = pick;
+  if ($('photoRm')) $('photoRm').onclick = async () => {
+    const fx = S.fixtures.get(id), pidPhoto = fx?.photo; await saveFixture(id, { photo: null });
+    const shared = [...S.fixtures.entries()].some(([k, f]) => k !== id && f.photo === pidPhoto);
+    if (pidPhoto && !shared) { const a = await assetsNs(); a?.delete(pidPhoto).catch(() => {}); }
+    render();
+  };
+  if (box.classList.contains('none')) {
+    box.onclick = pick; box.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+    box.addEventListener('paste', (e) => { const fl = clipFiles(e).filter(f => /^image\//.test(f.type)); if (fl.length) { e.preventDefault(); e.stopPropagation(); setPhoto(id, fl[0]); } });
+    dropZone(box, (fl) => { const f = [...fl].find(x => /^image\//.test(x.type)); if (f) setPhoto(id, f); });
   }
 }
 function summaryOnly(fx) {
@@ -1029,14 +1201,92 @@ function analyzer(box, f, fx) {
     ['MANUFAC', 'LUMCAT', 'LUMINAIRE', 'LAMPCAT', 'LAMP', 'TEST', 'TESTLAB', 'ISSUEDATE', 'TESTDATE'].filter(x => k[x]).map(x => '<dt>[' + x + ']</dt><dd>' + esc(k[x]) + '</dd>').join('') +
     '</dl>';
   html += f.warnings.length ? f.warnings.map(w => '<div class="msg warn">' + esc(w) + '</div>').join('') : '<div class="msg good">File checks passed: header, angle counts and candela table are complete and consistent.</div>';
-  html += '</div></div><details id="cdTbl"><summary>Candela table (' + f.H.length + ' × ' + f.V.length + ' values, multiplier applied)</summary><div class="scroll" id="cdBox"></div></details>';
+  html += '</div></div><h3 style="margin-top:16px">How the light lands</h3><div class="row small" style="margin-top:6px"><label for="mh" class="hl">Mounting height</label><select id="mh" style="width:auto">' + [8, 9, 10, 12, 15, 20, 25, 30, 40].map(v => '<option value="' + v + '"' + (v === (S.mh || 10) ? ' selected' : '') + '>' + v + ' ft</option>').join('') + '</select>' + (pl.length > 1 ? '<label for="sideP" class="hl">Side view</label><select id="sideP" style="width:auto">' + pl.map((p, i) => '<option value="' + i + '"' + (i === (S.sideP || 0) ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' : '') + '</div>' +
+    '<div class="an" style="margin-top:8px"><div><canvas class="lr" id="sideCv" aria-label="Side view of the light"></canvas><div class="small mut" style="margin-top:4px">Side view: brightness follows candela ÷ distance², so you see the beam shape and how far it throws.</div></div>' +
+    '<div>' + (f.type === 'C' ? '<canvas class="lr" id="floorCv" aria-label="Floor light levels"></canvas><div class="ramp" style="margin-top:6px"></div><div class="row small" style="justify-content:space-between"><span>0</span><span id="floorMax"></span></div><div class="small mut" id="floorNote"></div>' : '<div class="msg">The floor plot is for downlight-style (Type C) files only.</div>') + '</div></div>';
+  html += '<details id="cdTbl"><summary>Candela table (' + f.H.length + ' × ' + f.V.length + ' values, multiplier applied)</summary><div class="scroll" id="cdBox"></div></details>';
   box.innerHTML = html;
   polar($('polarBox'), f);
+  S.lightF = f; drawLight();
+  $('mh').onchange = (e) => { S.mh = +e.target.value; drawLight(); };
+  if ($('sideP')) $('sideP').onchange = (e) => { S.sideP = +e.target.value; drawLight(); };
   $('cdTbl').ontoggle = () => {
     if (!$('cdTbl').open || $('cdBox').firstChild) return;
     $('cdBox').innerHTML = '<table class="cdt num"><thead><tr><th>γ \\ C</th>' + f.H.map(a => '<th>' + a + '°</th>').join('') + '</tr></thead><tbody>' +
       f.V.map((v, j) => '<tr><th>' + v + '°</th>' + f.cd.map(r => '<td>' + nf(r[j], r[j] < 10 ? 1 : 0) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
   };
+}
+
+/* ---------- find existing fixtures: strictly inside the selected sector ---------- */
+function findExisting() {
+  const q = $('exQ').value.trim(), sec = curSector(), el = $('exRes');
+  if (!q) { el.innerHTML = ''; return; }
+  const nq = norm(q), cur = activeId();
+  const all = projectsIn(sec).flatMap(([pid]) => fixturesOf(pid));
+  const score = (f) => norm(f.type) === nq ? 3 : norm(f.type).startsWith(nq) ? 2 : norm([f.mfr, f.cat, f.desc, f.ies?.s?.cat].join(' ')).includes(nq) ? 1 : 0;
+  const hits = all.map(f => [f, score(f)]).filter(([, k]) => k).sort((a, b) => b[1] - a[1] || (b[0].created || 0) - (a[0].created || 0)).slice(0, 30);
+  if (!hits.length) { el.innerHTML = '<div class="msg">No “' + esc(q) + '” in ' + esc(secLabel(sec)) + ' yet. Only fixtures saved under this sector are searched.</div>'; return; }
+  el.innerHTML = '<div class="small mut" style="margin-top:8px">' + hits.length + ' match' + (hits.length === 1 ? '' : 'es') + ' in ' + esc(secLabel(sec)) + '</div>' + hits.map(([f]) => {
+    const pn = S.projects.get(f.pid)?.name || '';
+    return '<div class="pend"><div class="row" style="justify-content:space-between"><span><span class="tm">' + esc(f.type || '—') + '</span> ' + esc([f.mfr, f.cat].filter(Boolean).join(' ')) + '</span>' + (f.ies ? '<span class="badge b-ok">IES</span>' : '<span class="badge b-need">No IES</span>') + '</div>' +
+      '<div class="small mut">' + esc([f.desc, f.lumens ? nf(f.lumens) + ' lm' : '', f.cct, 'from ' + pn].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="row" style="margin-top:6px">' + (f.pid !== cur ? '<button class="sm pri" data-exc="' + esc(f.id) + '">' + (cur ? 'Copy to ' + esc(S.projects.get(cur).name) : 'Copy to a project') + '</button>' : '<span class="small mut">Already in this project</span>') + '<button class="sm" data-exo="' + esc(f.id) + '">Open</button></div></div>';
+  }).join('');
+}
+$('findEx').onsubmit = (e) => { e.preventDefault(); findExisting(); };
+$('exQ').oninput = () => { if (!$('exQ').value.trim()) $('exRes').innerHTML = ''; };
+$('exRes').onclick = async (e) => {
+  const c = e.target.closest('[data-exc]'), o = e.target.closest('[data-exo]');
+  if (o) { const f = S.fixtures.get(o.dataset.exo); S.vf = f.pid === activeId() ? 'cur' : f.pid; S.sel = o.dataset.exo; S.view = null; render(); $('detail').scrollIntoView({ behavior: 'smooth' }); }
+  if (c) { const cur = activeId(), f = S.fixtures.get(c.dataset.exc); if (cur) { await copyFixture(c.dataset.exc, cur, f.type || ''); findExisting(); } else copyDialog(c.dataset.exc); }
+};
+
+/* ---------- light rendering, computed only from the IES candela table ---------- */
+function lookTable(fn) { const a = new Float32Array(721); for (let i = 0; i <= 720; i++) a[i] = Math.max(0, fn(-180 + i * 0.5)); return (t) => { const x = Math.min(720, Math.max(0, (t + 180) * 2)), i = Math.min(719, Math.floor(x)), r = x - i; return a[i] * (1 - r) + a[i + 1] * r; }; }
+const RAMP = [[11, 20, 51], [59, 79, 216], [79, 193, 198], [247, 228, 99], [255, 255, 255]];
+function ramp(v) { v = Math.max(0, Math.min(1, v)) * (RAMP.length - 1); const i = Math.min(RAMP.length - 2, Math.floor(v)), r = v - i, a = RAMP[i], b = RAMP[i + 1]; return [a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r, a[2] + (b[2] - a[2]) * r]; }
+function drawLight() {
+  const f = S.lightF, side = $('sideCv'); if (!f || !side) return;
+  const h = S.mh || 10, pl = f.calc.planes[Math.min(S.sideP || 0, f.calc.planes.length - 1)];
+  // Side view
+  const W = Math.max(260, side.clientWidth || 400), H = Math.round(W * 0.62);
+  side.width = W; side.height = H;
+  const cx = side.getContext('2d'); if (!cx) return;
+  const img = cx.createImageData(W, H), look = lookTable(pl.fn);
+  let imax = 0; for (let t = -180; t <= 180; t += 0.5) imax = Math.max(imax, look(t));
+  const fy = 16, floorY = H - 22, sc = (floorY - fy) / h;
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const dx = (px - W / 2) / sc, dy = (py - fy) / sc, d2 = dx * dx + dy * dy;
+    let v = 0;
+    if (d2 > 0.02 && imax > 0) { const th = Math.atan2(dx, dy) * 180 / Math.PI; v = 1 - Math.exp(-1.4 * (look(th) / imax) * (h * h) / d2); }
+    if (py >= floorY) v *= 0.55;
+    const c = [11 + v * 244, 20 + v * 222, 51 + v * 160], o = (py * W + px) * 4;
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+  cx.strokeStyle = '#9ba7cb'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(0, floorY + .5); cx.lineTo(W, floorY + .5); cx.stroke();
+  cx.fillStyle = '#e8ecf8'; cx.fillRect(W / 2 - 14, fy - 6, 28, 6);
+  cx.font = '11px "Red Hat Text", sans-serif'; cx.fillStyle = '#9ba7cb';
+  cx.fillText(h + ' ft', W / 2 + 18, (fy + floorY) / 2); cx.fillText('floor', 6, floorY + 15);
+  const half = (W / 2) / sc; cx.textAlign = 'right'; cx.fillText('±' + nf(half, 0) + ' ft', W - 6, floorY + 15); cx.textAlign = 'left';
+  // Floor illuminance (Type C only): E = I(C, γ) · cos γ / d², in footcandles with distances in feet
+  const fl = $('floorCv'); if (!fl || f.type !== 'C') return;
+  const FW = Math.max(240, fl.clientWidth || 360), N = 96, R = 2.5 * h;
+  fl.width = FW; fl.height = FW;
+  const E = new Float32Array(N * N); let emax = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N * 2 * R - R, y = (j + 0.5) / N * 2 * R - R, r = Math.hypot(x, y), d2 = r * r + h * h;
+    const g = Math.atan2(r, h) * 180 / Math.PI, c = Math.atan2(y, x) * 180 / Math.PI;
+    const e = IES.intensity(f, c, g) * (h / Math.sqrt(d2)) / d2; E[j * N + i] = e; if (e > emax) emax = e;
+  }
+  const fc = fl.getContext('2d'); if (!fc) return;
+  const cell = FW / N;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = ramp(emax > 0 ? Math.sqrt(E[j * N + i] / emax) : 0); fc.fillStyle = 'rgb(' + c.map(Math.round).join(',') + ')'; fc.fillRect(i * cell, (N - 1 - j) * cell, cell + 1, cell + 1); }
+  fc.strokeStyle = 'rgba(232,236,248,.35)'; fc.beginPath(); fc.arc(FW / 2, FW / 2, FW / 2 / 2.5, 0, 2 * Math.PI); fc.stroke();
+  fc.fillStyle = '#e8ecf8'; fc.font = '11px "Red Hat Text", sans-serif'; fc.fillText('circle = ' + h + ' ft radius', 6, FW - 8);
+  const en = IES.intensity(f, 0, 0) / (h * h);
+  $('floorMax').textContent = 'max ' + nf(emax, emax < 10 ? 1 : 0) + ' fc';
+  $('floorNote').textContent = 'Floor seen from above, one fixture at ' + h + ' ft, area ' + nf(2 * R, 0) + ' × ' + nf(2 * R, 0) + ' ft. Directly below: ' + nf(en, en < 10 ? 1 : 0) + ' fc (' + nf(en * 10.764, 0) + ' lux). C0° points right.';
 }
 
 /* ---------- keep unsent work across reloads ---------- */
@@ -1045,7 +1295,7 @@ hot?.snapshot?.(() => ({ src: $('src').value, pending: S.pending, sel: S.sel }))
 const restore = (d) => { if (!d) return; if (typeof d.src === 'string' && !$('src').value) $('src').value = d.src; if (Array.isArray(d.pending)) { S.pending = d.pending; renderPending(); } if (d.sel) { S.sel = d.sel; render(); } };
 if (hot?.ready) hot.ready(restore); else restore(hot?.data);
 
-let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { const pb = $('polarBox'); if (pb && pb.firstChild) { const f = S.view ? S.view.f : S.parsed.get(S.sel); if (f) polar(pb, f); } }, 150); }).observe(document.body);
+let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { const pb = $('polarBox'); if (pb && pb.firstChild) { const f = S.view ? S.view.f : S.parsed.get(S.sel); if (f) { polar(pb, f); drawLight(); } } }, 150); }).observe(document.body);
 syncTplInputs(); render(); initStore();
 }
 </script>

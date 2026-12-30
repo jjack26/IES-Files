@@ -1,6 +1,16 @@
-# IES fixture library
+# HEI IES Fixture Library
 
-A browser tool for building a per-project library of lighting fixtures and their IES photometric files.
+A browser tool for building a reusable library of lighting fixtures and their IES photometric files, organized by market sector and project.
+
+## How it's organized
+
+1. **Sector:** pick one of Venue, Retail, Business, Walmart, G&D or Health/Community. Everything you see and search stays inside that sector, because A1 in one sector is a different fixture from A1 in another.
+2. **Project:** type the project name in "Which project is this?". A new name starts a new project in that sector.
+3. **Fixtures:** each project keeps its fixtures and their IES files. The sector view lists its projects and every fixture across them.
+
+- **Find existing fixture:** search a type mark, maker or catalog across every project in the current sector, then copy a match into your project.
+- **Copy to project:** copy any fixture, with its IES file, into another project. The original is not changed.
+- **Fixture detail:** a photo (pasted, dropped or taken from a single cutsheet), every key fact, the polar plot, a side view of the light, and a floor footcandle plot at a chosen mounting height, all computed from the IES file.
 
 ## What it does
 
