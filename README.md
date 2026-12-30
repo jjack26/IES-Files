@@ -9,7 +9,7 @@ A browser tool for building a reusable library of lighting fixtures and their IE
 3. **Fixtures:** each project keeps its fixtures and their IES files. The sector view lists its projects and every fixture across them.
 
 - **Find existing fixture:** search a type mark, maker or catalog across every project in the current sector, then copy a match into your project.
-- **Copy to project:** copy any fixture, with its IES file, into another project. The original is not changed.
+- **Duplicate to another project:** copy any fixture, with its IES file, into another project. The original is not changed.
 - **Fixture detail:** a photo (pasted, dropped or taken from a single cutsheet), every key fact, the polar plot, a side view of the light, and a floor footcandle plot at a chosen mounting height, all computed from the IES file.
 
 ## What it does

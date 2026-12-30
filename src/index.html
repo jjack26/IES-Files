@@ -184,12 +184,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
   </div>
 </div>
 
-<div class="dlg" id="cpy"><div class="card"><h2>Copy fixture to a project</h2><p class="small mut" id="cpyP"></p>
-  <label for="cpyTo">Copy to</label><select id="cpyTo"></select>
+<div class="dlg" id="cpy"><div class="card"><h2>Duplicate fixture to another project</h2><p class="small mut" id="cpyP"></p>
+  <label for="cpyTo">Duplicate into</label><select id="cpyTo"></select>
   <div id="cpyNewBox" hidden style="margin-top:8px"><label for="cpyNew">New project name</label><input id="cpyNew" autocomplete="off"><label for="cpySec" style="margin-top:6px">Sector</label><select id="cpySec"></select></div>
   <label for="cpyType" style="margin-top:8px">Type mark there (becomes the IES file name)</label><input id="cpyType" autocomplete="off">
-  <p class="small mut" style="margin:8px 0 0">The original stays where it is.</p>
-  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="cpyNo">Cancel</button><button class="pri" id="cpyOk">Copy</button></div></div></div>
+  <p class="small mut" style="margin:8px 0 0">This makes a copy there. The original stays where it is.</p>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="cpyNo">Cancel</button><button class="pri" id="cpyOk">Duplicate</button></div></div></div>
 <div class="dlg" id="dlg"><div class="card"><h2 id="dlgT"></h2><p class="small mut" id="dlgP"></p><input id="dlgI" autocomplete="off"><div class="row" style="margin-top:12px;justify-content:flex-end"><button id="dlgNo">Cancel</button><button class="pri" id="dlgOk">OK</button></div></div></div>
 
 <script src="ies.js"></script>
@@ -346,7 +346,7 @@ function copyDialog(id) {
   const src = S.fixtures.get(id); if (!src) return;
   const groups = SECTORS.concat([...S.projects.values()].some(p => !p.sector) ? ['_'] : []);
   const cur = activeId();
-  $('cpyP').textContent = 'Copying ' + [src.type, src.mfr, src.cat].filter(Boolean).join(' ') + ' from ' + (S.projects.get(src.pid)?.name || 'its project') + (src.ies ? ', with its IES file.' : '.');
+  $('cpyP').textContent = 'Duplicating ' + [src.type, src.mfr, src.cat].filter(Boolean).join(' ') + ' from ' + (S.projects.get(src.pid)?.name || 'its project') + (src.ies ? ', with its IES file.' : '.');
   $('cpyTo').innerHTML = groups.map(g => { const ps = projectsIn(g).filter(([pid]) => pid !== src.pid); return ps.length ? '<optgroup label="' + esc(secLabel(g)) + '">' + ps.map(([pid, p]) => '<option value="' + esc(pid) + '"' + (pid === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</optgroup>' : ''; }).join('') + '<option value="__new">+ New project…</option>';
   if (!cur || cur === src.pid) { const first = $('cpyTo').querySelector('option'); if (first) first.selected = true; }
   $('cpySec').innerHTML = SECTORS.map(k => '<option' + (k === curSector() ? ' selected' : '') + '>' + esc(k) + '</option>').join('');
@@ -374,7 +374,7 @@ async function copyFixture(id, pid, type) {
   if (src.ies) { const v = await store.getIes(id); if (v?.text) await store.putIes(nid, v); else copy.ies = { ...src.ies, kept: false }; }
   await store.put('fixtures', nid, copy);
   const dp = S.projects.get(pid);
-  $('libMsg').innerHTML = '<div class="msg good">' + esc((type || src.cat || 'Fixture') + ' copied into ' + dp.name + ' (' + secLabel(secOf(dp)) + ')' + (src.ies ? ' with its IES file.' : '.') + ' The original is unchanged.') + '</div>';
+  $('libMsg').innerHTML = '<div class="msg good">' + esc((type || src.cat || 'Fixture') + ' duplicated into ' + dp.name + ' (' + secLabel(secOf(dp)) + ')' + (src.ies ? ' with its IES file.' : '.') + ' The original is unchanged.') + '</div>';
   render();
 }
 
@@ -1093,7 +1093,7 @@ function renderLib(pid) {
       '<td class="num small">' + (fx.lumens ? nf(fx.lumens) + ' lm' : '–') + '<br>' + (fx.watts ? nf(fx.watts, 1) + ' W' : '') + (fx.lenFt ? '<br>' + ft(fx.lenFt) + '' : '') + '</td>' +
       '<td>' + (Q.cur === fx.id ? '<div class="small" style="color:var(--teal)">Searching…</div>' : Q.list.includes(fx.id) ? '<div class="small mut">Queued</div>' : (!fx.ies && (fx.links?.page || fx.links?.ies) ? '<div class="small" style="color:var(--teal)">Page found</div>' : '')) + (fx.ies ? '<span class="badge b-ok">Found</span>' + (s ? '<div class="small num mut">' + nf(s.lumens) + ' lm' + (s.efficacy ? ' · ' + nf(s.efficacy) + ' lm/W' : '') + '</div>' : '') : '<span class="badge b-need">Needed</span>') +
       (chk.length ? '<div><span class="badge b-warn">Check</span></div>' : '') + (needsInfo(fx.open) ? '<div><span class="badge b-need">Needs info</span></div>' : '') + '</td>' +
-      '<td><div class="tm" style="font-size:14px">' + esc(names.get(fx.id) || '') + '</div>' + fileProof(fx, chk) + '<button class="sm" data-use="' + esc(fx.id) + '" style="margin-top:4px">Copy to project</button>' + '</td></tr>';
+      '<td><div class="tm" style="font-size:14px">' + esc(names.get(fx.id) || '') + '</div>' + fileProof(fx, chk) + '<button class="sm" data-use="' + esc(fx.id) + '" style="margin-top:4px">Duplicate to another project</button>' + '</td></tr>';
   }).join('');
 }
 $('lib').onclick = (e) => { const u = e.target.closest('[data-use]'); if (u) { copyDialog(u.dataset.use); return; } const tr = e.target.closest('tr[data-id]'); if (!tr) return; S.sel = tr.dataset.id; S.view = null; render(); if (innerWidth < 900) $('detail').scrollIntoView({ behavior: 'smooth' }); };
@@ -1150,7 +1150,7 @@ function renderDetail(pid) {
   el.innerHTML =
     '<div class="row" style="justify-content:space-between"><h2><span class="tm" style="font-size:20px">' + esc(fx.type || '—') + '</span> ' + esc(fx.mfr || '') + ' ' + esc(fx.cat || '') + '</h2>' +
     (fx.ies ? '<span class="badge b-ok">IES found</span>' : '<span class="badge b-need">IES needed</span>') + '</div>' +
-    '<div class="row small" style="margin-top:6px"><span class="mut">' + esc(secLabel(secOf(S.projects.get(fx.pid)))) + ' › ' + esc(S.projects.get(fx.pid)?.name || '') + (fx.pid !== pid ? ' (not your current project)' : '') + '</span><button class="sm" data-cpy="' + esc(id) + '">Copy to another project</button></div>' +
+    '<div class="row small" style="margin-top:6px"><span class="mut">' + esc(secLabel(secOf(S.projects.get(fx.pid)))) + ' › ' + esc(S.projects.get(fx.pid)?.name || '') + (fx.pid !== pid ? ' (not your current project)' : '') + '</span><button class="sm" data-cpy="' + esc(id) + '">Duplicate to another project</button></div>' +
     glance(fx) +
     openBlock(fx.open, 'f:' + id) +
     '<details id="editBox"' + (!fx.ies || needsInfo(fx.open) ? ' open' : '') + '><summary>Edit fixture info</summary><div class="form" style="margin-top:6px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('cri', 'CRI', 1) + inp('lmft', 'Lumens per foot', 1) + inp('dim', 'Dimming') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div></details>' +
@@ -1601,7 +1601,7 @@ function findExisting() {
     const pn = S.projects.get(f.pid)?.name || '';
     return '<div class="pend"><div class="row" style="justify-content:space-between"><span><span class="tm">' + esc(f.type || '—') + '</span> ' + esc([f.mfr, f.cat].filter(Boolean).join(' ')) + '</span>' + (f.ies ? '<span class="badge b-ok">IES</span>' : '<span class="badge b-need">No IES</span>') + '</div>' +
       '<div class="small mut">' + esc([f.desc, f.lumens ? nf(f.lumens) + ' lm' : '', f.cct, 'from ' + pn].filter(Boolean).join(' · ')) + '</div>' +
-      '<div class="row" style="margin-top:6px">' + (f.pid !== cur ? '<button class="sm pri" data-exc="' + esc(f.id) + '">' + (cur ? 'Copy to ' + esc(S.projects.get(cur).name) : 'Copy to a project') + '</button>' : '<span class="small mut">Already in this project</span>') + '<button class="sm" data-exo="' + esc(f.id) + '">Open</button></div></div>';
+      '<div class="row" style="margin-top:6px">' + (f.pid !== cur ? '<button class="sm pri" data-exc="' + esc(f.id) + '">' + (cur ? 'Duplicate to ' + esc(S.projects.get(cur).name) : 'Duplicate to a project') + '</button>' : '<span class="small mut">Already in this project</span>') + '<button class="sm" data-exo="' + esc(f.id) + '">Open</button></div></div>';
   }).join('');
 }
 $('findEx').onsubmit = (e) => { e.preventDefault(); findExisting(); };
