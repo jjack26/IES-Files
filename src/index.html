@@ -43,7 +43,7 @@ header .grow{flex:1}
 .drop{border:1.5px dashed var(--line);border-radius:10px;padding:12px;text-align:center;color:var(--mut);font-size:13px}
 .drop.on{border-color:var(--teal);color:var(--ink);background:#0f2350}
 .badge{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;white-space:nowrap}
-.b-ok{background:rgba(79,193,198,.18);color:var(--teal)}.b-need{background:rgba(247,228,99,.16);color:var(--yel)}.b-warn{background:rgba(232,69,44,.2);color:#ff9b88}
+.b-ok{background:rgba(79,193,198,.18);color:var(--teal)}.b-neu{background:#22306a;color:var(--ink)}.b-need{background:rgba(247,228,99,.16);color:var(--yel)}.b-warn{background:rgba(232,69,44,.2);color:#ff9b88}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th{text-align:left;font-weight:600;color:var(--mut);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid #1c2858;vertical-align:top}
@@ -86,7 +86,10 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#142152}tbody tr.sel{backgroun
 .fact{background:var(--p2);border-radius:8px;padding:7px 10px}.fact span{display:block;font-size:11.5px;color:var(--mut)}.fact b{font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
 canvas.lr{width:100%;display:block;border-radius:10px;background:#0b1433}
 .ramp{height:10px;border-radius:5px;background:linear-gradient(90deg,#0b1433,#3b4fd8,#4fc1c6,#f7e463,#ffffff)}
-.pend{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:var(--p2)}
+.pend{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;background:var(--p2)}
+.best{font:700 17px/1.25 "Red Hat Display",sans-serif}
+.qbox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pend details summary{color:var(--teal);font-size:13.5px}
 .empty{padding:28px;text-align:center;color:var(--mut)}
 .zbar{display:grid;grid-template-columns:70px minmax(0,1fr) 110px;gap:8px;align-items:center;font-size:13px}
 .zbar .bar{height:10px}
@@ -395,12 +398,12 @@ function fixturesOf(pid) {
   return [...S.fixtures.entries()].filter(([, f]) => f.pid === pid).map(([id, f]) => ({ ...f, id }))
     .sort((a, b) => (!a.type - !b.type) || String(a.type || '').localeCompare(String(b.type || ''), undefined, { numeric: true, sensitivity: 'base' }) || (a.created || 0) - (b.created || 0));
 }
-const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'optic', 'photo', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
+const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'optic', 'photo', 'lmft', 'cri', 'dim', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
 async function addFixture(d, src) {
   const pid = await ensureProject(); if (!pid) return null;
   const id = 'f' + uid8();
   const fx = { pid, created: Date.now(), src: src || 'manual' };
-  for (const k of FIELDS) fx[k] = d[k] ?? (k === 'lumens' || k === 'watts' || k === 'lenFt' || k === 'photo' ? null : '');
+  for (const k of FIELDS) fx[k] = d[k] ?? (['lumens', 'watts', 'lenFt', 'photo', 'lmft', 'cri'].includes(k) ? null : '');
   if (needsInfo(d.open)) fx.open = d.open;
   await store.put('fixtures', id, fx);
   return id;
@@ -480,23 +483,23 @@ Rules:
 2. Copy a catalog / ordering number exactly as written when one appears. Never complete, correct or invent one. If none is given, use null; that is normal and is not a reason to ask. If only a product family is given, put it in "catalog" and set "catalog_is_partial": true.
 3. In "missing", list only plain attributes that are unknown AND would change which IES file fits, using only these words: "manufacturer", "size", "length", "lumen package", "CCT", "optic / distribution". Never list a catalog number. If enough is known to search for the product, use [].
 4. For each item in "missing", give 2 to 5 common values a designer would pick from in "choices", e.g. {"attr":"lumen package","options":["3,500 lm","4,000 lm","5,000 lm"]} or {"attr":"CCT","options":["3000K","3500K","4000K"]}. These are typical values for this kind of fixture.
-5. When the manufacturer or product is not given, put 2 to 4 widely available real products that fit the description in "candidates", each {"manufacturer":"...","product":"product family name","why":"short reason"}. Use real product family names only, never a made-up ordering code. If the material itself shows options, list those instead.
+5. When the manufacturer or product is not given, choose. Reason from the distinguishing clues: aperture size and shape (for example a 1" slot), flangeless / trimless vs flanged trim, drywall vs grid / lay-in vs surface vs pendant mounting, lumens per foot, CRI, CCT, dimming protocol, continuous run vs single unit, size, and housing depth if given. Put your single best match FIRST in "candidates", then at most 2 alternates ranked by how well they fit. Each is {"manufacturer":"one maker","product":"one real product family name","fit":"high|medium|low","why":"one line naming the clues it matches, and any it misses"}. Drop products that contradict a stated clue; never pad the list with generic or weak matches. One maker and one product family per entry; never combine brands or write "e.g.". If you are not sure of a family's exact name, leave it out. Never write an ordering code. If the material itself shows options, list those instead.
 6. "question": one short plain question a designer can answer without a catalog number, e.g. "Who makes it? Or pick a likely product below." Null when nothing is missing.
 7. "length_ft": the nominal length in feet of a linear fixture (4' or 4 ft -> 4, 8'-0" -> 8, 1200 mm -> 3.94). Null if not shown or not linear (a 2x4 troffer is a size, not a length). Never treat two 4 ft units as one 8 ft fixture or the reverse. If the schedule says "8 ft (2 x 4 ft)", "tandem" or "continuous row", copy that wording into "size" and explain in "notes".
-8. "size": the size as written (2x4, 6" aperture, 8'-0" continuous). "optic": the optic or distribution as written (wide, narrow, lens type), else null.
+8. "size": the size as written (2x4, 6" aperture, 8'-0" continuous). "optic": the optic or distribution as written (wide, narrow, lens type), else null. "lm_per_ft": lumens per foot when given for a linear or continuous fixture (number), else null. "cri": CRI as a number when given, else null. "dimming": the dimming protocol as written (0-10V, DALI, phase), else null.
 9. "type" is the schedule type mark (A, A1, F2 ...), null if none. "lumens" = delivered luminaire lumens, "watts" = input watts, numbers only, null when not stated.
 10. "confidence": "high" when everything was clearly legible, "medium" when something was hard to read or ambiguous, "low" when key facts are missing.
 
 Reply with only JSON:
-{"rows_seen":1,"fixtures":[{"type":"B1","manufacturer":null,"catalog":null,"catalog_is_partial":false,"description":"2x4 LED troffer","size":"2x4","length_ft":null,"optic":null,"lamp":"LED","lumens":null,"watts":null,"cct":"4000K","voltage":"120-277V","mounting":"Recessed grid","missing":["manufacturer","lumen package"],"choices":[{"attr":"lumen package","options":["3,500 lm","4,000 lm","5,000 lm"]}],"candidates":[{"manufacturer":"Example Maker","product":"Example LED troffer family","why":"common 2x4 recessed LED troffer"}],"question":"Who makes it? Or pick a likely product below.","confidence":"low","notes":null}]}`;
+{"rows_seen":1,"fixtures":[{"type":"B1","manufacturer":null,"catalog":null,"catalog_is_partial":false,"description":"2x4 LED troffer","size":"2x4","length_ft":null,"optic":null,"lamp":"LED","lumens":null,"watts":null,"cct":"4000K","voltage":"120-277V","mounting":"Recessed grid","missing":["manufacturer","lumen package"],"choices":[{"attr":"lumen package","options":["3,500 lm","4,000 lm","5,000 lm"]}],"candidates":[{"manufacturer":"Example Maker","product":"Example LED troffer family","fit":"medium","why":"2x4 recessed grid troffer, 4000K; maker not stated"}],"lm_per_ft":null,"cri":null,"dimming":null,"question":"Who makes it? Or pick a likely product below.","confidence":"low","notes":null}]}`;
 
 const REFINE = `You help an electrical designer pin down one luminaire for an IES photometric library used in lighting calculations. Designers describe fixtures in plain words; do not ask for a catalog number.
 Below is the fixture as read so far (JSON) and the designer's answers. Update the fixture using their answers, the data already there, and the original input when it is given.
 - If they typed a catalog number, use it exactly as written. Never invent catalog characters.
 - If the answer settles the length, set "length_ft" (feet). Never treat two 4 ft units as one 8 ft fixture.
-- Keep in "missing" only plain attributes still unknown that change which IES file fits ("manufacturer", "size", "length", "lumen package", "CCT", "optic / distribution"), with "choices" of common values for each, and "candidates" of 2 to 4 real product families when the maker or product is still unknown. If enough is known to search for the product, set "missing" to [] and "question" to null.
+- Keep in "missing" only plain attributes still unknown that change which IES file fits ("manufacturer", "size", "length", "lumen package", "CCT", "optic / distribution"), with "choices" of common values for each. When the maker or product is still unknown, give "candidates": your single best real product family first, then at most 2 alternates, each with "fit" (high, medium or low) and a "why" naming the clues it matches. Drop products that contradict a stated clue; one maker and one product family per entry. If enough is known to search for the product, set "missing" to [] and "question" to null.
 Reply with only JSON for this one fixture, in this shape:
-{"type":"A1","manufacturer":"...","catalog":null,"catalog_is_partial":false,"description":"...","size":null,"length_ft":null,"optic":null,"lamp":null,"lumens":null,"watts":null,"cct":null,"voltage":null,"mounting":null,"missing":[],"choices":[],"candidates":[],"question":null,"confidence":"high","notes":null}`;
+{"type":"A1","manufacturer":"...","catalog":null,"catalog_is_partial":false,"description":"...","size":null,"length_ft":null,"optic":null,"lamp":null,"lumens":null,"watts":null,"cct":null,"voltage":null,"mounting":null,"lm_per_ft":null,"cri":null,"dimming":null,"missing":[],"choices":[],"candidates":[],"question":null,"confidence":"high","notes":null}`;
 
 const numv = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : null; };
 function lenFrom(...txt) {
@@ -512,10 +515,13 @@ const attrKey = (a) => { a = String(a || '').toLowerCase(); return a.startsWith(
 function toItem(x, keep) {
   let missing = Array.isArray(x.missing) ? [...new Set(x.missing.map(attrKey).filter(Boolean))] : [];
   const choices = Array.isArray(x.choices) ? x.choices.map(c => ({ attr: attrKey(c?.attr), options: Array.isArray(c?.options) ? c.options.map(String).filter(Boolean).slice(0, 6) : [] })).filter(c => c.attr && c.options.length && missing.includes(c.attr)) : [];
-  const cands = Array.isArray(x.candidates) ? x.candidates.map(c => typeof c === 'string' ? { mfr: '', cat: c, why: '' } : { mfr: String(c?.manufacturer || ''), cat: String(c?.product || c?.catalog || c?.cat || ''), why: String(c?.why || c?.reason || '') }).filter(c => c.cat).slice(0, 4) : [];
+  const FIT = { high: 0, medium: 1, low: 2 };
+  const cands = Array.isArray(x.candidates) ? x.candidates.map((c, i) => typeof c === 'string' ? { mfr: '', cat: c, why: '', fit: '', i } : { mfr: String(c?.manufacturer || ''), cat: String(c?.product || c?.catalog || c?.cat || ''), why: String(c?.why || c?.reason || ''), fit: FIT[c?.fit] !== undefined ? c.fit : '', page: /^https:\/\//i.test(c?.product_page || '') ? c.product_page : null, i })
+    .filter(c => c.cat && !/\be\.g\./i.test(c.cat)).sort((a, b) => (FIT[a.fit] ?? 1) - (FIT[b.fit] ?? 1) || a.i - b.i).slice(0, 3) : [];
   const it = {
     ...(keep || {}), type: x.type || '', mfr: x.manufacturer || '', cat: x.catalog || '', desc: x.description || '', size: x.size || '', optic: x.optic || '', lamp: x.lamp || '',
     lumens: numv(x.lumens), watts: numv(x.watts), cct: x.cct || '', volts: x.voltage || '', mount: x.mounting || '', notes: x.notes || '',
+    lmft: numv(x.lm_per_ft), cri: numv(x.cri), dim: x.dimming || '',
   };
   it.lenFt = numv(x.length_ft) ?? lenFrom(it.size, it.desc);
   if (!it.mfr && !it.cat && !missing.includes('manufacturer')) missing.unshift('manufacturer');
@@ -576,7 +582,7 @@ $('extract').onclick = async () => {
       (tiled ? ' Image 1 is the whole screenshot; images 2 to ' + imgs.length + ' are zoomed horizontal strips of it, top to bottom, that overlap slightly. Use the strips to read small text, and do not count a row twice when it appears in two strips.' : '');
     say('AI is reading' + (imgs.length ? ' ' + imgs.length + ' image(s)' : '') + '… this usually takes 20–90 seconds.');
     ctl = new AbortController();
-    const opts = { signal: ctl.signal, modelTier: imgs.length ? 'complex' : 'default' }; if (imgs.length) opts.images = imgs;
+    const opts = { signal: ctl.signal, modelTier: 'complex' }; if (imgs.length) opts.images = imgs;
     const out = await sample.json(prompt, opts);
     const list = Array.isArray(out?.fixtures) ? out.fixtures : Array.isArray(out) ? out : [];
     const bid = uid8(); lastSrc = { id: bid, text: [text, pdfText].filter(Boolean).join('\n\n'), imgs: imgs.slice() };
@@ -593,9 +599,10 @@ $('extract').onclick = async () => {
     let m = items.length ? 'Read ' + items.length + ' fixture' + (items.length > 1 ? 's' : '') + (rows && rows !== items.length ? ' from ' + rows + ' rows' : '') + '. ' : '';
     if (rows && rows > items.length) m += 'Some rows didn’t come back as fixtures, so compare against the schedule. ';
     if (added.length) m += added.length + ' added to the library, and I’m searching for their IES pages. ';
-    if (hold.length) m += hold.length === 1 ? '1 needs a quick check below before it’s added.' : hold.length + ' need a quick check below before they’re added.';
+    if (hold.length) m += hold.length === 1 ? '1 is ready for you to confirm below.' : hold.length + ' are ready for you to confirm below.';
     $('extractMsg').innerHTML = items.length ? '<div class="msg ' + (hold.length ? 'warn' : 'good') + '">' + esc(m) + '</div>' : '<div class="msg warn">No fixtures were found in that material.</div>';
     if (items.length) { $('src').value = ''; files = []; drawFiles(); }
+    queueVerify(hold.filter(p => needsInfo(p.open) && p.open.cands?.length).slice(0, 6).map(p => 'p:' + p.pk));
     renderPending(); render();
   } catch (e) {
     const m = { cancelled: 'Stopped.', not_granted: 'AI reading needs your OK; it was declined for this view.', rate_limited: 'Too many AI requests right now. Try again in a minute.', images_unavailable: 'Images can’t be sent to AI in this view. Paste the text instead.', image_rejected: 'That image couldn’t be read. Try a smaller JPG or PNG.', invalid_json: 'The AI answer couldn’t be read. Try again.', prompt_too_large: 'That’s too much text at once. Split it into smaller pieces.' };
@@ -611,29 +618,79 @@ function dupOf(p) {
 }
 
 /* Open questions: shared by the review list and the fixture panel. scope is "p:<pk>" or "f:<id>". */
-function openBlock(o, scope) {
+function openBlock(o, scope, inCard) {
   if (!needsInfo(o)) return '';
   const sc = esc(scope), st = S.oStat[scope] || {};
   const it = scopeGet(scope)?.item || {};
-  return '<div class="msg warn" style="margin-top:8px">' +
-    (o.q ? '<div><b>' + esc(o.q) + '</b></div>' : '<div><b>A bit more detail picks the right IES file.</b></div>') +
-    '<div class="small" style="margin-top:2px">Still unknown: ' + esc(o.missing.join(', ')) + '</div>' +
-    (o.cands?.length ? '<div class="small" style="margin-top:8px">Likely products (pick one, and the IES search confirms it):</div>' + o.cands.map((c, i) => '<div class="row" style="margin-top:4px"><button class="sm" data-oa="cand" data-sc="' + sc + '" data-i="' + i + '">Pick</button><span><b>' + esc([c.mfr, c.cat].filter(Boolean).join(' ')) + '</b>' + (c.why ? ' <span class="mut">' + esc(c.why) + '</span>' : '') + '</span></div>').join('') : '') +
+  const rest = inCard ? o.missing.filter(m => !(m === 'manufacturer' && o.cands?.length)) : o.missing;
+  if (inCard && !rest.length && !(o.choices || []).length) return '';
+  return '<div class="' + (inCard ? 'qbox' : 'msg') + '" style="margin-top:10px">' +
+    (inCard ? '<div class="small"><b>Optional, to pick the exact IES file:</b> ' + esc(rest.join(', ')) + '</div>' : (o.q ? '<div><b>' + esc(o.q) + '</b></div>' : '<div><b>A bit more detail picks the right IES file.</b></div>') + '<div class="small" style="margin-top:2px">Still unknown: ' + esc(o.missing.join(', ')) + '</div>' + candBlock(o, sc, st)) +
     (o.choices || []).map((c, gi) => '<div class="small" style="margin-top:8px">' + esc(c.attr[0].toUpperCase() + c.attr.slice(1)) + ':</div><div class="row" style="margin-top:4px">' + c.options.map((v, i) => '<button class="sm" data-oa="pick" data-sc="' + sc + '" data-g="' + gi + '" data-i="' + i + '">' + esc(v) + '</button>').join('') + '</div>').join('') +
     (it.answers?.length ? '<div class="small mut" style="margin-top:6px">You said: ' + esc(it.answers.join(' · ')) + '</div>' : '') +
     '<form class="row oform" data-sc="' + sc + '" style="margin-top:10px"><input name="a" data-oin="' + sc + '" autocomplete="off" aria-label="What you know about this fixture" placeholder="Or type what you know, e.g. Lithonia, 2x4, 4000 lm" value="' + esc(st.draft || '') + '" style="flex:1;min-width:160px"' + (st.busy ? ' disabled' : '') + '><button type="submit" class="sm pri"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Updating…' : 'Send') + '</button><button type="button" class="sm" data-oa="ok" data-sc="' + sc + '">Good enough, find the IES</button></form>' +
     (st.msg ? '<div class="small" style="margin-top:6px;color:' + (st.err ? '#ffc2b6' : 'var(--ink)') + '">' + esc(st.msg) + '</div>' : '') + '</div>';
 }
+function fitBadge(f) { return f ? '<span class="badge ' + (f === 'high' ? 'b-ok' : 'b-neu') + '">' + esc(f) + ' fit</span>' : ''; }
+function candBlock(o, sc, st) {
+  const c = o.cands || []; if (!c.length) return st.verifying ? '<div class="small" style="margin-top:8px">Checking likely products online…</div>' : '';
+  const name = (x) => esc([x.mfr, x.cat].filter(Boolean).join(' '));
+  const pg = (x) => x.page && href(x.page) ? ' <a class="small" href="' + href(x.page) + '" target="_blank" rel="noopener">product page</a>' : '';
+  const best = c[0];
+  return '<div style="margin-top:10px;padding:10px;border-radius:8px;background:var(--p)"><div class="small mut">Best match' + (o.verified ? ' (checked online)' : st.verifying ? ' (checking online…)' : '') + '</div>' +
+    '<div class="row" style="margin-top:2px;justify-content:space-between"><span><b>' + name(best) + '</b> ' + fitBadge(best.fit) + pg(best) + '</span><button class="sm pri" data-oa="cand" data-sc="' + sc + '" data-i="0">Use this</button></div>' +
+    (best.why ? '<div class="small" style="margin-top:2px">' + esc(best.why) + '</div>' : '') + '</div>' +
+    (c.length > 1 ? '<details style="margin-top:6px"><summary>Show other matches (' + (c.length - 1) + ')</summary>' + c.slice(1).map((x, k) => '<div class="row" style="margin-top:4px"><button class="sm" data-oa="cand" data-sc="' + sc + '" data-i="' + (k + 1) + '">Use</button><span class="small"><b>' + name(x) + '</b> ' + fitBadge(x.fit) + pg(x) + (x.why ? ' <span class="mut">' + esc(x.why) + '</span>' : '') + '</span></div>').join('') + '</details>' : '');
+}
+/* After a read, check the likely products against the web: confirm each family exists, re-rank by the clues, keep only links the search found. One item at a time. */
+const VQ = { list: [], running: false };
+function queueVerify(scopes) { for (const sc of scopes) if (!VQ.list.includes(sc)) VQ.list.push(sc); runVerify(); }
+async function runVerify() {
+  if (VQ.running) return; VQ.running = true;
+  while (VQ.list.length) { const sc = VQ.list.shift(); const r = await verifyCands(sc); if (r === 'stop') { VQ.list = []; break; } }
+  VQ.running = false;
+}
+async function verifyCands(sc) {
+  const g = scopeGet(sc); if (!g) return;
+  const o = g.item.open || {}; if (!needsInfo(o) || !o.missing?.includes('manufacturer') || o.verified) return;
+  sample = sample || await (self.claude?.use ? claude.use('sample') : null);
+  const lim = sample ? await sample.limits().catch(() => null) : null;
+  if (!sample || !lim?.webSearch) return 'stop';
+  const st = S.oStat[sc] = S.oStat[sc] || {}; st.verifying = 1; rerender(sc);
+  const it = g.item;
+  const clues = { type: it.type, description: it.desc, size: it.size, length_ft: it.lenFt, lumens: it.lumens, lm_per_ft: it.lmft, cri: it.cri, cct: it.cct, dimming: it.dim, mounting: it.mount, optic: it.optic, voltage: it.volts, notes: it.notes };
+  const prompt = `An electrical designer described a luminaire and needs the product that best matches, to get its IES photometric file.
+Use web search to check each candidate: does that product family really exist, and does it match the clues? Weigh the distinguishing clues: aperture size and shape, flangeless / trimless vs flanged, drywall vs grid vs surface vs pendant mounting, lumens per foot, CRI, CCT, dimming protocol, continuous run vs single unit, size.
+Remove candidates that do not exist or contradict a clue. You may add one better-fitting real product family that you found. Best match first, at most 3 in all. One maker and one product family per entry; never invent an ordering code.
+CLUES: ${JSON.stringify(clues)}
+CANDIDATES: ${JSON.stringify((o.cands || []).map(c => ({ manufacturer: c.mfr, product: c.cat })))}
+Reply with only JSON: {"ranked":[{"manufacturer":"...","product":"...","fit":"high|medium|low","why":"one line naming the clues it matches and any it misses","product_page":"https://... a page you found in search, or null"}]}`;
+  try {
+    const r = await sample(prompt, { webSearch: true, modelTier: 'default' });
+    const t = r.text, a = t.indexOf('{'), b = t.lastIndexOf('}');
+    let j = {}; if (a >= 0 && b > a) { try { j = JSON.parse(t.slice(a, b + 1)); } catch { j = {}; } }
+    const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+    const srcHosts = new Set((r.sources || []).map(x => host(x.url)));
+    const ranked = Array.isArray(j.ranked) ? j.ranked.map(x => ({ ...x, product_page: x.product_page && srcHosts.has(host(x.product_page)) ? x.product_page : null })) : null;
+    const g2 = scopeGet(sc); if (!g2) return;
+    if (ranked && ranked.length) {
+      const n = toItem({ candidates: ranked, manufacturer: 'x' });
+      await g2.save({ open: { ...(g2.item.open || {}), cands: n.open.cands, verified: true } });
+    } else await g2.save({ open: { ...(g2.item.open || {}), verified: true } });
+  } catch (e) { if (['rate_limited', 'not_granted', 'web_search_unavailable'].includes(e?.code)) { delete (S.oStat[sc] || {}).verifying; rerender(sc); return 'stop'; } }
+  if (S.oStat[sc]) delete S.oStat[sc].verifying;
+  rerender(sc);
+}
 function scopeGet(sc) {
   if (sc.startsWith('p:')) { const p = S.pending.find(x => x.pk === sc.slice(2)); return p && { item: p, save: async (n) => { Object.assign(p, n); renderPending(); } }; }
   const id = sc.slice(2), f = S.fixtures.get(id); return f && { item: { ...f, id }, save: (n) => saveFixture(id, n) };
 }
-function asJson(it) { return { type: it.type, manufacturer: it.mfr, catalog: it.cat || null, catalog_is_partial: !!it.open?.partial, description: it.desc, size: it.size, length_ft: it.lenFt, optic: it.optic, lamp: it.lamp, lumens: it.lumens, watts: it.watts, cct: it.cct, voltage: it.volts, mounting: it.mount, missing: it.open?.missing || [], candidates: (it.open?.cands || []).map(c => ({ manufacturer: c.mfr, product: c.cat, why: c.why })), notes: it.notes }; }
+function asJson(it) { return { type: it.type, manufacturer: it.mfr, catalog: it.cat || null, catalog_is_partial: !!it.open?.partial, description: it.desc, size: it.size, length_ft: it.lenFt, optic: it.optic, lm_per_ft: it.lmft, cri: it.cri, dimming: it.dim, lamp: it.lamp, lumens: it.lumens, watts: it.watts, cct: it.cct, voltage: it.volts, mounting: it.mount, missing: it.open?.missing || [], candidates: (it.open?.cands || []).map(c => ({ manufacturer: c.mfr, product: c.cat, fit: c.fit, why: c.why })), notes: it.notes }; }
 function rerender(sc) { if (sc.startsWith('p:')) renderPending(); else render(); }
 // After a fixture is settled: a pending one joins the library and its IES search starts.
 async function settled(sc, g) {
   if (sc.startsWith('p:')) {
-    const p = g.item; S.pending = S.pending.filter(x => x !== p);
+    const p = g.item; applyBest(p); S.pending = S.pending.filter(x => x !== p);
     const id = await addFixture(p, 'ai'); S.sel = id; delete S.oStat[sc];
     $('extractMsg').innerHTML = '<div class="msg good">' + esc((p.type ? p.type + ' ' : '') + (p.cat || p.mfr || 'Fixture')) + ' is settled and added to the library. Searching for its IES page.</div>';
     renderPending(); render(); queueFind([id]);
@@ -654,7 +711,7 @@ async function answer(sc) {
     '\n\nQUESTION ASKED: ' + (o.q || 'Missing: ' + (o.missing || []).join(', ')) +
     '\n\nDESIGNER’S ANSWERS (newest last):\n' + answers.map((a, i) => (i + 1) + '. ' + a).join('\n');
   if (src?.text) prompt += '\n\nORIGINAL INPUT THE FIXTURE WAS READ FROM:\n' + src.text.slice(0, 30000);
-  const opts = { modelTier: 'default', cache: false };
+  const opts = { modelTier: 'complex', cache: false };
   if (src?.imgs?.length) { opts.images = src.imgs; prompt += '\n\nThe attached image(s) are the original material. Use them only to read details about this one fixture (type ' + (g.item.type || 'unknown') + ').'; }
   try {
     let x = await sample.json(prompt, opts);
@@ -663,7 +720,8 @@ async function answer(sc) {
     if (!x || typeof x !== 'object') throw { code: 'invalid_json' };
     const n = toItem(x);
     for (const k of ['type', 'mfr', 'cat', 'desc', 'size', 'optic', 'lamp', 'cct', 'volts', 'mount']) if (!n[k] && g.item[k]) n[k] = g.item[k];
-    for (const k of ['lumens', 'watts', 'lenFt']) if (n[k] == null && g.item[k] != null) n[k] = g.item[k];
+    for (const k of ['lumens', 'watts', 'lenFt', 'lmft', 'cri']) if (n[k] == null && g.item[k] != null) n[k] = g.item[k];
+    if (!n.dim && g.item.dim) n.dim = g.item.dim;
     if (!n.notes) n.notes = g.item.notes || '';
     if (n.mfr) n.open.missing = n.open.missing.filter(m => m !== 'manufacturer');
     n.open.choices = n.open.choices.filter(c => n.open.missing.includes(c.attr));
@@ -673,6 +731,7 @@ async function answer(sc) {
     if (!needsInfo(n.open)) { await settled(sc, scopeGet(sc) || g); return; }
     S.oStat[sc].msg = 'Thanks. Pick or type the rest above, or use “Good enough”.';
     rerender(sc);
+    if (n.open.cands?.length && n.open.missing.includes('manufacturer')) queueVerify([sc]);
   } catch (e) {
     const m = { rate_limited: 'Too many AI requests right now. Try again in a minute.', not_granted: 'AI was declined for this view.', invalid_json: 'The AI answer couldn’t be read. Send it again.', refused: 'The AI couldn’t use that answer. Try wording it differently.' };
     S.oStat[sc] = { draft: ans, err: 1, msg: m[e?.code] || 'That didn’t go through (' + (e?.code || e?.message || 'error') + '). Send it again.' };
@@ -712,29 +771,44 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// Adding a fixture whose maker is unknown takes the top-ranked match.
+function applyBest(p) {
+  const o = p.open || {}, best = !p.mfr && o.missing?.includes('manufacturer') ? (o.cands || [])[0] : null;
+  if (!best) return;
+  p.mfr = best.mfr || p.mfr; if (!p.cat) p.cat = best.cat;
+  p.open = { ...o, missing: o.missing.filter(m => m !== 'manufacturer'), cands: [] };
+}
 function renderPending() {
   const el = $('pending');
   if (!S.pending.length) { el.innerHTML = ''; return; }
-  el.innerHTML = '<div class="row" style="margin-top:10px"><button class="pri sm" data-a="all">Add all ' + S.pending.length + '</button><button class="sm" data-a="clear">Discard</button></div>' +
+  el.innerHTML = (S.pending.length > 1 ? '<div class="row" style="margin-top:10px"><button class="pri sm" data-a="all">Add all ' + S.pending.length + '</button><button class="sm" data-a="clear">Discard all</button></div>' : '') +
     S.pending.map(p => {
-      const d = dupOf(p), o = p.open || {};
-      return '<div class="pend" data-pk="' + esc(p.pk) + '"><div class="row" style="justify-content:space-between"><span><span class="tm">' + esc(p.type || '—') + '</span> ' + esc(p.mfr || 'Unknown maker') +
-        (o.conf && o.conf !== 'high' ? ' <span class="badge b-need">' + esc(o.conf) + ' confidence</span>' : '') + '</span>' +
-        '<span class="row"><button class="sm" data-a="add">Add</button><button class="sm" data-a="skip">Skip</button></span></div>' +
-        '<div class="small" style="margin-top:4px"><b>' + esc(p.cat || 'No catalog number') + '</b></div>' +
-        '<div class="small mut">' + esc([p.desc, p.lenFt ? ft(p.lenFt) + ' long' : p.size, p.lumens ? nf(p.lumens) + ' lm' : '', p.watts ? nf(p.watts, 1) + ' W' : '', p.cct, p.volts, p.mount].filter(Boolean).join(' · ')) + '</div>' +
-        (p.notes ? '<div class="small" style="color:var(--yel)">' + esc(p.notes) + '</div>' : '') +
-        openBlock(o, 'p:' + p.pk) +
-        (d ? '<div class="small" style="color:#ff9b88">Already in this project as type ' + esc(d.type || '—') + '.</div>' : '') + '</div>';
+      const d = dupOf(p), o = p.open || {}, st = S.oStat['p:' + p.pk] || {};
+      const best = !p.mfr && needsInfo(o) && o.missing?.includes('manufacturer') ? (o.cands || [])[0] : null;
+      const title = p.mfr || p.cat ? [p.mfr, p.cat].filter(Boolean).join(' ') : best ? [best.mfr, best.cat].filter(Boolean).join(' ') : 'Maker not known yet';
+      const pg = best?.page && href(best.page) ? ' · <a href="' + href(best.page) + '" target="_blank" rel="noopener">product page</a>' : '';
+      return '<div class="pend" data-pk="' + esc(p.pk) + '">' +
+        '<div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div style="flex:1">' +
+          '<div><span class="tm">' + esc(p.type || '—') + '</span>' + (best ? ' <span class="small mut">Best match' + (o.verified ? ', checked online' : st.verifying ? ', checking online…' : '') + '</span>' : '') + '</div>' +
+          '<div class="best">' + esc(title) + '</div>' +
+          '<div class="small" style="margin-top:2px">' + [best?.fit ? fitBadge(best.fit) : '', o.conf && o.conf !== 'high' ? '<span class="badge b-neu">' + esc(o.conf) + ' confidence</span>' : ''].filter(Boolean).join(' ') + pg + '</div>' +
+          (best?.why ? '<div class="small" style="margin-top:4px">' + esc(best.why) + '</div>' : '') +
+          '<div class="small mut" style="margin-top:4px">' + esc([p.desc, p.lenFt ? ft(p.lenFt) + ' long' : p.size, p.lumens ? nf(p.lumens) + ' lm' : p.lmft ? nf(p.lmft) + ' lm/ft' : '', p.watts ? nf(p.watts, 1) + ' W' : '', p.cct, p.mount].filter(Boolean).join(' · ')) + '</div>' +
+        '</div><div class="row" style="flex:none;flex-wrap:nowrap"><button class="sm pri" data-a="add">Add</button><button class="sm" data-a="skip">Skip</button></div></div>' +
+        (o.cands?.length > 1 && best ? '<details style="margin-top:6px"><summary>Show other matches (' + (o.cands.length - 1) + ')</summary>' + o.cands.slice(1).map((x, k) => '<div class="row" style="margin-top:6px;justify-content:space-between;flex-wrap:nowrap"><span class="small"><b>' + esc([x.mfr, x.cat].filter(Boolean).join(' ')) + '</b> ' + fitBadge(x.fit) + (x.page && href(x.page) ? ' <a href="' + href(x.page) + '" target="_blank" rel="noopener">product page</a>' : '') + (x.why ? '<br><span class="mut">' + esc(x.why) + '</span>' : '') + '</span><button class="sm" data-a="swap" data-i="' + (k + 1) + '">Use this</button></div>').join('') + '</details>' : '') +
+        openBlock(o, 'p:' + p.pk, true) +
+        (p.notes ? '<details><summary>Notes from the read</summary><div class="small mut">' + esc(p.notes) + '</div></details>' : '') +
+        (d ? '<div class="small" style="color:#ff9b88;margin-top:6px">Already in this project as type ' + esc(d.type || '—') + '.</div>' : '') + '</div>';
     }).join('');
 }
 $('pending').onclick = async (e) => {
   const a = e.target.closest('button')?.dataset.a; if (!a) return;
   if (a === 'clear') { S.pending = []; renderPending(); return; }
-  if (a === 'all') { const list = S.pending; S.pending = []; renderPending(); const ids = []; for (const p of list) ids.push(await addFixture(p, 'ai')); queueFind(ids.filter(id => { const f = S.fixtures.get(id); return f && (f.cat || f.mfr); })); return; }
+  if (a === 'all') { const list = S.pending; S.pending = []; renderPending(); list.forEach(applyBest); const ids = []; for (const p of list) ids.push(await addFixture(p, 'ai')); queueFind(ids.filter(id => { const f = S.fixtures.get(id); return f && (f.cat || f.mfr); })); return; }
   const pk = e.target.closest('.pend').dataset.pk; const p = S.pending.find(x => x.pk === pk);
+  if (a === 'swap') { const c = p.open.cands, i = +e.target.closest('button').dataset.i; c.unshift(c.splice(i, 1)[0]); renderPending(); return; }
   S.pending = S.pending.filter(x => x.pk !== pk); renderPending();
-  if (a === 'add') { const id = await addFixture(p, 'ai'); S.sel = id; render(); if (p.cat || p.mfr) queueFind([id]); }
+  if (a === 'add') { applyBest(p); p.open = { ...(p.open || {}), ok: true }; const id = await addFixture(p, 'ai'); S.sel = id; render(); if (p.cat || p.mfr) queueFind([id]); }
 };
 
 /* ---------- IES intake ---------- */
@@ -872,7 +946,7 @@ Manufacturer: ${fx.mfr || 'unknown'}
 Catalog number or product family: ${fx.cat || 'not given (find the product that best fits the description)'}
 Description: ${fx.desc || ''}
 Scheduled size / length: ${fx.size || ''} ${fx.lenFt ? fx.lenFt + ' ft' : 'not stated'}
-Lumens: ${fx.lumens || 'not stated'}; CCT: ${fx.cct || 'not stated'}; optic: ${fx.optic || 'not stated'}
+Lumens: ${fx.lumens || 'not stated'}${fx.lmft ? ' (' + fx.lmft + ' lm/ft)' : ''}; CCT: ${fx.cct || 'not stated'}; CRI: ${fx.cri || 'not stated'}; optic: ${fx.optic || 'not stated'}; mounting: ${fx.mount || 'not stated'}; dimming: ${fx.dim || 'not stated'}
 
 Search the web. Prefer the manufacturer's own website. Only give URLs you actually found in search results; never construct or guess a URL.
 Reply with only JSON:
@@ -1075,7 +1149,7 @@ function renderDetail(pid) {
     '<div class="row small" style="margin-top:6px"><span class="mut">' + esc(secLabel(secOf(S.projects.get(fx.pid)))) + ' › ' + esc(S.projects.get(fx.pid)?.name || '') + (fx.pid !== pid ? ' (not your current project)' : '') + '</span><button class="sm" data-cpy="' + esc(id) + '">Copy to another project</button></div>' +
     glance(fx) +
     openBlock(fx.open, 'f:' + id) +
-    '<details id="editBox"' + (!fx.ies || needsInfo(fx.open) ? ' open' : '') + '><summary>Edit fixture info</summary><div class="form" style="margin-top:6px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div></details>' +
+    '<details id="editBox"' + (!fx.ies || needsInfo(fx.open) ? ' open' : '') + '><summary>Edit fixture info</summary><div class="form" style="margin-top:6px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('cri', 'CRI', 1) + inp('lmft', 'Lumens per foot', 1) + inp('dim', 'Dimming') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div></details>' +
     '<div class="msg" style="margin-top:12px">File name: <b>' + esc(name) + '</b>' + (fx.ies?.orig ? ' <span class="mut">(renamed from ' + esc(fx.ies.orig) + ')</span>' : '') + fileProof(fx, checks(fx)) + '</div>' +
     '<h3 style="margin-top:16px">Photometry</h3>' +
     (fx.ies ? '' : '<p class="small mut" style="margin:4px 0">This page can’t download files from maker sites, because browsers block that. Open a link below, download the .ies (or the photometry .zip), and drop it here. It gets checked, renamed and filed.</p>') +
@@ -1091,7 +1165,7 @@ function renderDetail(pid) {
     (L.lenNote ? '<div class="msg ' + (L.lenAvail === false ? 'warn' : '') + '">' + esc(L.lenNote) + '</div>' : '') +
     '<div id="anBox" style="margin-top:14px"></div>' +
     '<div class="row" style="margin-top:14px;justify-content:space-between"><span class="row">' + (fx.ies ? '<button class="sm" id="dlOne">Download renamed .ies (zip)</button><button class="sm" id="copyName">Copy file name</button><button class="sm danger" id="rmIes">Remove IES</button>' : '<button class="sm" id="copyName">Copy file name</button>') + '</span><button class="sm danger" id="delFx">Delete fixture</button></div>';
-  el.querySelectorAll('.form input').forEach(i => i.onchange = () => { const k = i.dataset.k; let v = i.value.trim(); if (k === 'lumens' || k === 'watts' || k === 'lenFt') { v = parseFloat(v.replace(/,/g, '')); if (!isFinite(v)) v = null; } saveFixture(id, { [k]: v }); });
+  el.querySelectorAll('.form input').forEach(i => i.onchange = () => { const k = i.dataset.k; let v = i.value.trim(); if (['lumens', 'watts', 'lenFt', 'cri', 'lmft'].includes(k)) { v = parseFloat(v.replace(/,/g, '')); if (!isFinite(v)) v = null; } saveFixture(id, { [k]: v }); });
   $('findBtn').onclick = () => findPhotometry(id);
   el.querySelector('[data-cpy]').onclick = () => copyDialog(id);
   wirePhoto(id);
@@ -1128,7 +1202,7 @@ function glance(fx) {
     fact('Max candela', s ? nf(s.maxCd) + ' cd at ' + (s.type === 'C' ? 'γ ' + nf(s.maxV, 1) + '°, C ' + nf(s.maxH, 1) + '°' : 'H ' + nf(s.maxH, 1) + '°, V ' + nf(s.maxV, 1) + '°') : ''),
     fact('Beam / field', s?.beam?.length ? s.beam.slice(0, 2).map(x => (x.b == null ? '–' : nf(x.b, 0) + '°') + ' / ' + (x.f == null ? '–' : nf(x.f, 0) + '°')).join(', ') : ''),
     fact('Distribution', s ? distClass(s) + (up != null && up > 0.02 ? ' · ' + nf(100 * up) + '% up' : '') : fx.optic),
-    fact('Color temp', fx.cct), fact('Mounting', fx.mount), fact('Size / length', [fx.size, fx.lenFt ? ft(fx.lenFt) : ''].filter(Boolean).join(' · ')),
+    fact('Color temp', [fx.cct, fx.cri ? fx.cri + ' CRI' : ''].filter(Boolean).join(' · ')), fact('Lumens per foot', fx.lmft ? nf(fx.lmft) + ' lm/ft' : ''), fact('Dimming', fx.dim), fact('Mounting', fx.mount), fact('Size / length', [fx.size, fx.lenFt ? ft(fx.lenFt) : ''].filter(Boolean).join(' · ')),
     fact('Luminous shape', d ? d.shape + ' ' + nf(d.w, 2) + ' × ' + nf(d.l, 2) + ' ' + d.u : ''), fact('Photometry', s ? 'Type ' + s.type + ' · ' + (s.abs ? 'absolute' : 'relative') : ''), fact('Voltage', fx.volts),
   ].join('');
   const ph = fx.photo ? '<div class="photo" id="photoBox"><img alt="Fixture photo" src="/_blob/' + encodeURIComponent(fx.photo) + '"></div><div class="row" style="margin-top:6px"><button class="sm" id="photoChange">Change photo</button><button class="sm" id="photoRm">Remove</button></div>'
