@@ -158,8 +158,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
     <div>
       <section class="card">
         <div class="row" style="justify-content:space-between">
-          <div class="row"><h2 id="libTitle">Library</h2><select id="viewSel" aria-label="Show fixtures from" style="width:auto"></select><button class="sm" id="makeCur" hidden>Make this my current project</button><select id="moveSec" aria-label="Move this project to another sector" style="width:auto" hidden></select></div>
-          <div class="row">
+          <div class="row"><h2 id="libTitle">Library</h2><select id="viewSel" aria-label="Show fixtures from" style="width:auto"></select><button class="sm" id="makeCur" hidden>Make this my current project</button></div>
+          <div class="row" id="libTools">
             <input id="q" placeholder="Filter" aria-label="Filter fixtures" style="width:160px">
             <button class="sm" id="findAll">Find IES for all needed</button>
             <button class="sm" id="expZip">Download IES package (.zip)</button>
@@ -170,7 +170,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
         <div id="pcards"></div>
         <div id="prog" style="margin:10px 0 4px"></div>
         <div id="libMsg"></div>
-        <div class="scroll"><table class="stack" id="lib"><thead><tr><th>Type</th><th>Fixture</th><th>Schedule</th><th>IES</th><th>IES file</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll" id="libWrap"><table class="stack" id="lib"><thead><tr><th>Type</th><th>Fixture</th><th>Schedule</th><th>IES</th><th>IES file</th></tr></thead><tbody></tbody></table></div>
         <div id="libEmpty"></div>
       </section>
 
@@ -336,7 +336,6 @@ $('projName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); 
 $('renProj').onclick = async () => { const id = activeId(); if (!id) return; const p = S.projects.get(id); const n = await ask('Rename project', 'New name for this project.', p.name); if (n) await store.put('projects', id, { ...p, name: n }); render(); };
 $('viewSel').onchange = (e) => { S.vf = e.target.value; S.sel = null; render(); };
 $('makeCur').onclick = async () => { const v = viewMode(); if (v === 'cur' || v === 'all') return; S.vf = 'cur'; await store.settings({ active: v }); render(); };
-$('moveSec').onchange = async (e) => { const id = activeId(), sec = e.target.value; if (!id || !sec) return; const p = S.projects.get(id); await store.put('projects', id, { ...p, sector: sec }); await store.settings({ sector: sec, active: id }); render(); };
 function copyDialog(id) {
   const src = S.fixtures.get(id); if (!src) return;
   const groups = SECTORS.concat([...S.projects.values()].some(p => !p.sector) ? ['_'] : []);
@@ -992,8 +991,6 @@ function render() {
     '<option value="all"' + (v === 'all' ? ' selected' : '') + '>All ' + esc(sec === '_' ? 'unsorted' : sec) + ' projects (' + projs.length + ')</option>' +
     projs.filter(([id]) => id !== pid).map(([id, p]) => '<option value="' + esc(id) + '"' + (v === id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
   $('makeCur').hidden = v === 'cur' || v === 'all';
-  $('moveSec').hidden = !pid || v !== 'cur';
-  $('moveSec').innerHTML = '<option value="">Move project to…</option>' + SECTORS.filter(k => k !== sec).map(k => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join('');
   $('exSec').textContent = secLabel(sec);
   $('libTitle').textContent = v === 'cur' ? S.projects.get(pid).name : v === 'all' ? secLabel(sec) + ' projects' : (S.projects.get(v)?.name || 'Library');
   $('pcards').innerHTML = v === 'all' && projs.length ? '<div class="pcards">' + projs.map(([id, p]) => { const fx = fixturesOf(id), n = fx.filter(f => f.ies).length; return '<button class="pcard' + (id === pid ? ' cur' : '') + '" data-open="' + esc(id) + '"><b>' + esc(p.name) + '</b><span class="small mut">' + fx.length + ' fixture' + (fx.length === 1 ? '' : 's') + ' · ' + n + ' IES' + (id === pid ? ' · current' : '') + '</span></button>'; }).join('') + '</div><h3>All fixtures in ' + esc(secLabel(sec)) + '</h3>' : '';
@@ -1009,7 +1006,8 @@ function renderLib(pid) {
   const names = namesView();
   const have = all.filter(f => f.ies).length;
   $('prog').innerHTML = all.length ? '<div class="row small" style="justify-content:space-between;margin-bottom:6px"><span><b>' + all.length + '</b> fixture' + (all.length > 1 ? 's' : '') + ' · <span style="color:var(--teal)">' + have + ' with IES</span> · <span style="color:var(--yel)">' + (all.length - have) + ' needed</span></span><span class="mut">' + Math.round(100 * have / all.length) + '% complete</span></div><div class="bar"><i style="width:' + (100 * have / all.length) + '%"></i></div>' : '';
-  $('libEmpty').innerHTML = all.length ? '' : '<div class="empty">' + (viewMode() === 'all' ? 'Nothing saved in ' + esc(secLabel(curSector())) + ' yet. Type which project this is at the top, then add fixtures; they build up this sector’s library.' : 'No fixtures in this project yet. Paste a schedule or add a cutsheet on the left, or pick “All ' + esc(curSector()) + ' projects” above to reuse fixtures from earlier jobs.') + '</div>';
+  $('libEmpty').innerHTML = all.length ? '' : '<div class="empty">' + (viewMode() === 'all' ? 'No projects or IES files in ' + esc(secLabel(curSector())) + ' yet.' : 'No IES files in this project yet.') + '</div>';
+  $('libTools').hidden = !all.length; $('libWrap').hidden = !all.length;
   tb.innerHTML = list.map(fx => {
     const s = fx.ies?.s; const chk = checks(fx);
     return '<tr data-id="' + esc(fx.id) + '"' + (fx.id === S.sel ? ' class="sel"' : '') + '><td><span class="tm">' + esc(fx.type || '—') + '</span>' + (many ? '<div class="small mut">' + esc(S.projects.get(fx.pid)?.name || '') + '</div>' : '') + '</td>' +
@@ -1063,7 +1061,7 @@ function renderDetail(pid) {
   const el = $('detail');
   if (S.view) { el.hidden = false; el.innerHTML = '<div class="row" style="justify-content:space-between"><h2>' + esc(S.view.name) + '</h2><span class="badge b-need">Not filed yet</span></div><p class="small mut">Viewing only. Attach it to a fixture from the IES tray to file it.</p><div id="anBox"></div>'; analyzer($('anBox'), S.view.f, null); return; }
   const fx = S.sel && S.fixtures.get(S.sel);
-  if (!fx || secOf(S.projects.get(fx.pid)) !== curSector()) { el.hidden = !S.loaded; el.innerHTML = '<div class="empty">Pick a fixture in the library to edit it, find its photometry and see its IES analysis.</div>'; return; }
+  if (!fx || secOf(S.projects.get(fx.pid)) !== curSector()) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   const id = S.sel, name = namesFor(fx.pid).get(id);
   const L = fx.links || {}, sl = searchLinks(fx);
