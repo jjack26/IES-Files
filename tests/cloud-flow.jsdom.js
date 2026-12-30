@@ -25,6 +25,7 @@ const dom=new JSDOM(html,{runScripts:'dangerously',virtualConsole:vc,url:'https:
   callTool:async(s,t,i)=>{ if(t==='list_environments')return{payload:{environments:[{environment_id:'env_pc',name:'JonathanJ',kind:'bridge',state:'active'},{environment_id:'env_open',name:'Open web',kind:'anthropic_cloud',state:'active'}]}};
    if(t==='create_trigger'){mode.created=i;return{payload:{trigger:{id:'trig_abc'}}}}
    if(t==='fire_trigger'){fired.push(i);return{payload:{ok:true}}}
+   if(t==='update_trigger'){mode.updated=i;return{payload:{ok:true}}}
    if(t==='list_triggers')return{payload:{data:[{id:'trig_abc',last_run:mode.lastRun}]}};
    throw {code:'bad_request'} }};
  const db={doc:p=>docRef(p)};const user={id:async()=>'u1'};
@@ -44,7 +45,7 @@ const inbox=(id,v)=>{DATA.set('data/users/u1/settings/inbox/'+id,v);notify()};
  console.log('CLOUD1:',T(d.getElementById('cloudBox').textContent));
  console.log('env opts:',[...d.querySelectorAll('#cloudEnv option')].map(o=>o.textContent).join(' | '));
  setv('cloudEnv','env_open');d.getElementById('cloudSetup').click();await tick(300);
- console.log('created env:',mode.created.environment_id,'fresh:',mode.created.create_new_session_on_fire,'prompt has db_write:',/db_write/.test(mode.created.prompt));
+ console.log('prompt has browser:',/headless browser/.test(mode.created.prompt),'visual-3d:',/visual-3d/.test(mode.created.prompt));console.log('created env:',mode.created.environment_id,'fresh:',mode.created.create_new_session_on_fire,'prompt has db_write:',/db_write/.test(mode.created.prompt));
  console.log('CLOUD2:',T(d.getElementById('cloudBox').textContent).slice(0,220));
  d.getElementById('cloudGo').click();await tick(300);
  const job=JSON.parse(fired[0].text);console.log('fired trig:',fired[0].trigger_id,'fixtures:',job.fixtures.map(f=>f.type+':'+f.lenFt).join(','),'uid:',job.uid,'slug ok:',job.slug.length===36);
@@ -70,7 +71,8 @@ const inbox=(id,v)=>{DATA.set('data/users/u1/settings/inbox/'+id,v);notify()};
  console.log('L4 page:',fx('L4').links?.page,'notes:',fx('L4').auto.notes.join(' / '));
  // second run: nothing written back
  console.log('go disabled with none needed?',d.getElementById('cloudGo').disabled, T(d.getElementById('cloudGo').textContent));
- d.getElementById('cloudGo').click();await tick(300);const job2=JSON.parse(fired[1].text);console.log('run2 fixtures:',job2.fixtures.map(f=>f.type).join(','));
+ {const k='data/users/u1/settings';const v=DATA.get(k);v.cloud={...v.cloud,pv:1};DATA.set(k,v);notify();await tick(200);}
+ d.getElementById('cloudGo').click();await tick(400);console.log('old routine updated:',!!mode.updated&&mode.updated.trigger_id,'new pv:',DATA.get('data/users/u1/settings').cloud.pv);const job2=JSON.parse(fired[1].text);console.log('run2 fixtures:',job2.fixtures.map(f=>f.type).join(','));
  mode.lastRun={status:'ROUTINE_RUN_STATUS_SUCCEEDED',fired_at:new Date(Date.now()+1000).toISOString()};
  d.getElementById('cloudCheck').click();await tick(300);console.log('CHECK no write:',T(d.getElementById('cloudBox').textContent).match(/The cloud run finished[^.]*\./)?.[0]);
  console.log('ERRS:',errs.join('\n')||'none');process.exit(0);
