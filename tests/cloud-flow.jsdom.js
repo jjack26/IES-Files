@@ -2,7 +2,7 @@ const {JSDOM,VirtualConsole}=require('jsdom');const fs=require('fs');
 const html=fs.readFileSync('../src/index.html','utf8').replace('<script src="ies.js"></script>','<script>'+fs.readFileSync('../src/ies.js','utf8')+'</script>');
 const vc=new VirtualConsole();const errs=[];vc.on('jsdomError',e=>{if(!/getContext|Not implemented/.test(e.message))errs.push(e.message+' '+(e.detail&&e.detail.stack||''))});vc.on('warn',m=>errs.push('warn '+m));
 const ies4=fs.readFileSync('./LBL4_test.ies','utf8');
-const ies8=ies4.replace('LBL4 LP840','LBL8 LP840').replace('1 1 0.33 4 0','1 1 0.33 8 0');
+const spy=fs.readFileSync('./spy_w_500.ies','utf8');const ies8=ies4.replace('LBL4 LP840','LBL8 LP840').replace('1 1 0.33 4 0','1 1 0.33 8 0');
 // fake db
 const DATA=new Map();const subs=[];
 const notify=()=>setTimeout(()=>subs.forEach(s=>s()),5);
@@ -20,6 +20,7 @@ const dom=new JSDOM(html,{runScripts:'dangerously',virtualConsole:vc,url:'https:
  sample.json=async()=>({rows_seen:3,fixtures:[
   {type:'A1',manufacturer:'Lithonia Lighting',catalog:'LBL8 LP840',length_ft:8,cct:'4000K',missing:[],confidence:'high'},
   {type:'A2',manufacturer:'Lithonia Lighting',catalog:'LBL8 LP840',length_ft:8,cct:'4000K',missing:[],confidence:'high'},
+  {type:'LT-02',manufacturer:'Delta Light',catalog:'414 31 811 922 W',description:'SPY TRIMLESS 92733 B trimless semi-recessed rotational downlight, white',lumens:530,watts:12,missing:[],confidence:'high'},
   {type:'L4',manufacturer:'Mark Architectural Lighting',catalog:'SLOT 1 Recessed',length_ft:24,cct:'3500K',missing:[],confidence:'high'}]});
  const mcp={listTools:async()=>({servers:[{server:'Claude Code Remote',authStatus:'ok',tools:['create_trigger','fire_trigger','list_triggers','list_environments'].map(n=>({name:n,description:''}))}]}),
   callTool:async(s,t,i)=>{ if(t==='list_environments')return{payload:{environments:[{environment_id:'env_pc',name:'JonathanJ',kind:'bridge',state:'active'},{environment_id:'env_open',name:'Open web',kind:'anthropic_cloud',state:'active'}]}};
@@ -59,6 +60,7 @@ const inbox=(id,v)=>{DATA.set('data/users/u1/settings/inbox/'+id,v);notify()};
  inbox(job.job+'_'+fid('A1')+'_img',{kind:'image',job:job.job,fid:fid('A1'),mime:'image/jpeg',b64:Buffer.from([0xFF,0xD8,0xFF,0xE0,1,2,3]).toString('base64'),url:'https://maker.example.com/a.jpg'});
  inbox(job.job+'_'+fid('A2'),{kind:'fixture',job:job.job,fid:fid('A2'),status:'held',reason:'Only a 4 ft file is offered.',page:'https://maker.example.com/lbl4',iesUrl:'',ies:{name:'LBL4.ies',text:ies4}});
  inbox(job.job+'_'+fid('L4'),{kind:'fixture',job:job.job,fid:fid('L4'),status:'not_found',reason:'The maker only lists 4 ft files; ask Mark for a 24 ft run file.',page:'https://www.acuitybrands.com/x',ies:null});
+ inbox(job.job+'_'+fid('LT-02'),{kind:'fixture',job:job.job,fid:fid('LT-02'),status:'found',reason:'',page:'https://deltalight.com/x',iesUrl:'https://deltalight.com/asset/file/abc',ies:{name:'SPY-9-2733-W-500.ies',text:spy}});
  inbox(job.job+'_done',{kind:'done',job:job.job,lines:[]});
  inbox('jold_x',{kind:'fixture',job:'jold',fid:'nope'});
  await tick(1500);
@@ -68,6 +70,7 @@ const inbox=(id,v)=>{DATA.set('data/users/u1/settings/inbox/'+id,v);notify()};
  const fx=k=>DATA.get('data/users/u1/settings/fixtures/'+fid(k));
  console.log('A1 ies:',!!fx('A1').ies,'photo:',!!fx('A1').photo,'notes:',fx('A1').auto.notes.join(' / '));
  console.log('A2 ies:',!!fx('A2').ies,'notes:',fx('A2').auto.notes.join(' / '));
+ console.log('LT-02 ies:',!!fx('LT-02').ies,'notes:',fx('LT-02').auto.notes.join(' / '));
  console.log('L4 page:',fx('L4').links?.page,'notes:',fx('L4').auto.notes.join(' / '));
  // second run: nothing written back
  console.log('go disabled with none needed?',d.getElementById('cloudGo').disabled, T(d.getElementById('cloudGo').textContent));
