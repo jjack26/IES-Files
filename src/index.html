@@ -129,19 +129,6 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
         <div id="tray"></div>
       </section>
 
-      <section class="card">
-        <h2>File naming</h2>
-        <label for="tpl" style="margin-top:6px">Pattern</label>
-        <input id="tpl" spellcheck="false" autocomplete="off">
-        <p class="small mut" style="margin:6px 0">Tokens: {type} {mfr} {cat} {desc} {cct} {lm} {proj} {num}</p>
-        <div class="row">
-          <label for="tplCase" style="flex:none">Case</label>
-          <select id="tplCase" style="width:auto"><option value="keep">As typed</option><option value="upper">UPPER</option><option value="lower">lower</option></select>
-          <label for="tplSep" style="flex:none">Spaces become</label>
-          <select id="tplSep" style="width:auto"><option value="-">-</option><option value="_">_</option><option value="">nothing</option></select>
-        </div>
-        <div class="msg" id="tplEx"></div>
-      </section>
     </div>
 
     <div>
@@ -158,7 +145,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
         </div>
         <div id="prog" style="margin:10px 0 4px"></div>
         <div id="libMsg"></div>
-        <div class="scroll"><table class="stack" id="lib"><thead><tr><th>Type</th><th>Fixture</th><th>Schedule</th><th>IES</th><th>File name</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table class="stack" id="lib"><thead><tr><th>Type</th><th>Fixture</th><th>Schedule</th><th>IES</th><th>IES file</th></tr></thead><tbody></tbody></table></div>
         <div id="libEmpty"></div>
       </section>
 
@@ -187,7 +174,7 @@ const MAX_IES = 240000;
 
 const S = {
   mode: 'loading', projects: new Map(), fixtures: new Map(),
-  settings: { tpl: '{type}_{mfr}_{cat}', tcase: 'keep', tsep: '-', active: null },
+  settings: { tpl: '{type}', tcase: 'keep', tsep: '-', active: null },
   sel: null, oStat: {}, pending: [], tray: [], iesCache: new Map(), parsed: new Map(), loaded: false, busy: null,
 };
 let DB = null, BASE = null, sample = null, downloads = null;
@@ -252,7 +239,7 @@ async function initStore() {
     const timer = setTimeout(() => { if (!S.loaded) $('saveMode').textContent = 'Your saved library can’t be reached yet. Showing what has loaded.'; }, 10000);
     let gotP = false, gotF = false;
     const done = () => { if (gotP && gotF && !S.loaded) { S.loaded = true; clearTimeout(timer); $('saveMode').textContent = 'Saved to your Claude account (private to you)'; render(); } };
-    BASE.onSnapshot(s => { if (s.exists) { const d = s.data(); S.settings = { ...S.settings, ...d }; syncTplInputs(); render(); } }, () => {});
+    BASE.onSnapshot(s => { if (s.exists) { const d = s.data(); S.settings = { ...S.settings, ...d }; if (S.settings.tpl === '{type}_{mfr}_{cat}') S.settings.tpl = '{type}'; syncTplInputs(); render(); } }, () => {});
     BASE.collection('projects').onSnapshot(s => { S.projects = new Map(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) gotP = true; done(); render(); },
       e => { clearTimeout(timer); $('saveMode').textContent = 'Saving is unavailable right now (' + e.code + ').'; });
     BASE.collection('fixtures').onSnapshot(s => { S.fixtures = new Map(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) gotF = true; done(); render(); },
@@ -262,7 +249,7 @@ async function initStore() {
     const o = lsRead();
     S.projects = new Map(Object.entries(o.projects || {}));
     S.fixtures = new Map(Object.entries(o.fixtures || {}));
-    S.settings = { ...S.settings, ...(o.settings || {}) };
+    S.settings = { ...S.settings, ...(o.settings || {}) }; if (S.settings.tpl === '{type}_{mfr}_{cat}') S.settings.tpl = '{type}';
     S.loaded = true;
     $('saveMode').textContent = 'Saved in this browser only';
     syncTplInputs(); render();
@@ -297,28 +284,17 @@ $('renProj').onclick = async () => { const id = activeId(); if (!id) return; con
 $('proj').onchange = async (e) => { S.sel = null; await store.settings({ active: e.target.value }); render(); };
 
 /* ---------- file naming ---------- */
-function syncTplInputs() {
-  if (document.activeElement !== $('tpl')) $('tpl').value = S.settings.tpl;
-  $('tplCase').value = S.settings.tcase; $('tplSep').value = S.settings.tsep;
-}
-let tplT;
-$('tpl').oninput = () => { S.settings.tpl = $('tpl').value; render(); clearTimeout(tplT); tplT = setTimeout(() => store.settings({ tpl: $('tpl').value }), 700); };
-$('tplCase').onchange = () => { store.settings({ tcase: $('tplCase').value }); render(); };
-$('tplSep').onchange = () => { store.settings({ tsep: $('tplSep').value }); render(); };
-
-function baseName(fx, proj) {
-  const sep = S.settings.tsep;
-  const clean = (v) => String(v || '').replace(/\.ies$/i, '').replace(/[\\/:*?"<>|#%]+/g, '').trim().replace(/\s+/g, sep);
-  const tok = { type: fx.type, mfr: fx.mfr, cat: fx.cat, desc: fx.desc, cct: fx.cct, lm: fx.lumens ? Math.round(fx.lumens) + 'lm' : '', proj: proj?.name, num: proj?.num };
-  let s = (S.settings.tpl || '{type}_{mfr}_{cat}').replace(/\{(\w+)\}/g, (m, k) => k in tok ? clean(tok[k]) : m);
-  s = s.replace(/([_\-. ])\1+/g, '$1').replace(/^[_\-. ]+|[_\-. ]+$/g, '').replace(/[_\-.]+(?=[_\-.])/g, '');
-  if (S.settings.tcase === 'upper') s = s.toUpperCase(); else if (S.settings.tcase === 'lower') s = s.toLowerCase();
-  return (s || 'fixture').slice(0, 120);
+function syncTplInputs() {}
+// IES files are always named by the fixture type mark (A1.ies). With no type mark, maker and catalog stand in.
+function baseName(fx) {
+  const clean = (v) => String(v || '').replace(/\.ies$/i, '').replace(/[\\/:*?"<>|#%]+/g, '').trim().replace(/\s+/g, '-');
+  const s = clean(fx.type) || [clean(fx.mfr), clean(fx.cat)].filter(Boolean).join('_');
+  return (s || 'fixture').slice(0, 80);
 }
 function namesFor(pid) {
-  const proj = S.projects.get(pid), out = new Map(), used = new Map();
+  const out = new Map(), used = new Map();
   for (const fx of fixturesOf(pid)) {
-    let b = baseName(fx, proj), k = b.toLowerCase();
+    let b = baseName(fx), k = b.toLowerCase();
     const n = (used.get(k) || 0) + 1; used.set(k, n);
     out.set(fx.id, (n > 1 ? b + '-' + n : b) + '.ies');
   }
@@ -330,7 +306,7 @@ function fixturesOf(pid) {
   return [...S.fixtures.entries()].filter(([, f]) => f.pid === pid).map(([id, f]) => ({ ...f, id }))
     .sort((a, b) => (!a.type - !b.type) || String(a.type || '').localeCompare(String(b.type || ''), undefined, { numeric: true, sensitivity: 'base' }) || (a.created || 0) - (b.created || 0));
 }
-const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
+const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'optic', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
 async function addFixture(d, src) {
   const pid = await ensureProject();
   const id = 'f' + uid8();
@@ -406,31 +382,32 @@ async function readPdf(file, maxImgs) {
   return { text, imgs };
 }
 
-const EXTRACT = `You read lighting fixture information for an electrical designer who builds IES photometric libraries for lighting calculations. Accuracy matters more than completeness: a wrong catalog number or a wrong fixture length ruins a calculation.
+const EXTRACT = `You read lighting fixture information for an electrical designer who builds IES photometric libraries for lighting calculations. Designers usually describe fixtures in plain words (maker, size, lumens, color temperature), not with full catalog numbers.
 
 The material is a lighting fixture schedule (pasted text, or a screenshot or photo of one), specification text, a manufacturer cutsheet, or a photo of a label.
 
 Rules:
 1. If it is a schedule table, return one entry for EVERY row, top to bottom, including rows that are partly blank. Count the rows first and put that count in "rows_seen". Do not merge rows.
-2. Copy catalog / ordering numbers character for character as written. Never complete, correct or invent any part of a catalog number. If only a product family is given, or an ordering code still has options left open, set "catalog_is_partial": true and keep "catalog" exactly as written.
-3. When the material does not pin down one exact orderable configuration, list in "missing" only the things that change which IES file applies, using these words: "catalog number", "manufacturer", "lumen package", "CCT", "optic / distribution", "length / size". Then ask ONE short, plain question in "question" that would settle the most important gap. If nothing is missing, use [] and null.
-4. If the material itself shows 2 to 4 plausible complete catalog configurations (for example an ordering table on a cutsheet, or schedule notes listing options), put them in "candidates" with a short reason each. Use only options shown in the material; never make them up. Otherwise use [].
-5. "length_ft": the nominal length in feet of a linear fixture (4' or 4 ft -> 4, 8'-0" -> 8, 1200 mm -> 3.94). Read it from a size column, the description, or a catalog length field the material defines. Null if not shown or not linear. Never treat two 4 ft units as one 8 ft fixture or the reverse. If the schedule says something like "8 ft (2 x 4 ft)", "tandem" or "continuous row", copy that wording into "size" and explain in "notes".
-6. "size": the size as written (2x4, 6" aperture, 8'-0" continuous). Null if not shown.
-7. "type" is the schedule type mark (A, A1, F2 ...). Null if none.
-8. "lumens" = delivered luminaire lumens (number). "watts" = input watts (number). Null when not stated.
-9. "confidence": "high" when the catalog number is complete and clearly legible, "medium" when something was hard to read or is ambiguous, "low" when key fields are missing.
+2. Copy a catalog / ordering number exactly as written when one appears. Never complete, correct or invent one. If none is given, use null; that is normal and is not a reason to ask. If only a product family is given, put it in "catalog" and set "catalog_is_partial": true.
+3. In "missing", list only plain attributes that are unknown AND would change which IES file fits, using only these words: "manufacturer", "size", "length", "lumen package", "CCT", "optic / distribution". Never list a catalog number. If enough is known to search for the product, use [].
+4. For each item in "missing", give 2 to 5 common values a designer would pick from in "choices", e.g. {"attr":"lumen package","options":["3,500 lm","4,000 lm","5,000 lm"]} or {"attr":"CCT","options":["3000K","3500K","4000K"]}. These are typical values for this kind of fixture.
+5. When the manufacturer or product is not given, put 2 to 4 widely available real products that fit the description in "candidates", each {"manufacturer":"...","product":"product family name","why":"short reason"}. Use real product family names only, never a made-up ordering code. If the material itself shows options, list those instead.
+6. "question": one short plain question a designer can answer without a catalog number, e.g. "Who makes it? Or pick a likely product below." Null when nothing is missing.
+7. "length_ft": the nominal length in feet of a linear fixture (4' or 4 ft -> 4, 8'-0" -> 8, 1200 mm -> 3.94). Null if not shown or not linear (a 2x4 troffer is a size, not a length). Never treat two 4 ft units as one 8 ft fixture or the reverse. If the schedule says "8 ft (2 x 4 ft)", "tandem" or "continuous row", copy that wording into "size" and explain in "notes".
+8. "size": the size as written (2x4, 6" aperture, 8'-0" continuous). "optic": the optic or distribution as written (wide, narrow, lens type), else null.
+9. "type" is the schedule type mark (A, A1, F2 ...), null if none. "lumens" = delivered luminaire lumens, "watts" = input watts, numbers only, null when not stated.
+10. "confidence": "high" when everything was clearly legible, "medium" when something was hard to read or ambiguous, "low" when key facts are missing.
 
 Reply with only JSON:
-{"rows_seen":1,"fixtures":[{"type":"A1","manufacturer":"Lithonia Lighting","catalog":"LBL4 LP840","catalog_is_partial":false,"description":"4 ft LED linear","size":"4'","length_ft":4,"lamp":"LED","lumens":4000,"watts":31,"cct":"4000K","voltage":"120-277V","mounting":"Surface","missing":[],"question":null,"candidates":[],"confidence":"high","notes":null}]}`;
+{"rows_seen":1,"fixtures":[{"type":"B1","manufacturer":null,"catalog":null,"catalog_is_partial":false,"description":"2x4 LED troffer","size":"2x4","length_ft":null,"optic":null,"lamp":"LED","lumens":null,"watts":null,"cct":"4000K","voltage":"120-277V","mounting":"Recessed grid","missing":["manufacturer","lumen package"],"choices":[{"attr":"lumen package","options":["3,500 lm","4,000 lm","5,000 lm"]}],"candidates":[{"manufacturer":"Example Maker","product":"Example LED troffer family","why":"common 2x4 recessed LED troffer"}],"question":"Who makes it? Or pick a likely product below.","confidence":"low","notes":null}]}`;
 
-const REFINE = `You help an electrical designer pin down one luminaire for an IES photometric library used in lighting calculations.
-Below is the fixture as read so far (JSON), the open question, and the designer's answer. Update the fixture using the designer's answers, the data already there, and the original input when it is given.
-- If the designer picked or typed a catalog number, use it exactly as they wrote it. Never invent catalog characters they did not give.
+const REFINE = `You help an electrical designer pin down one luminaire for an IES photometric library used in lighting calculations. Designers describe fixtures in plain words; do not ask for a catalog number.
+Below is the fixture as read so far (JSON) and the designer's answers. Update the fixture using their answers, the data already there, and the original input when it is given.
+- If they typed a catalog number, use it exactly as written. Never invent catalog characters.
 - If the answer settles the length, set "length_ft" (feet). Never treat two 4 ft units as one 8 ft fixture.
-- If something that changes which IES file applies is still unknown, keep it in "missing" and ask the next single question; otherwise set "missing" to [] and "question" to null.
+- Keep in "missing" only plain attributes still unknown that change which IES file fits ("manufacturer", "size", "length", "lumen package", "CCT", "optic / distribution"), with "choices" of common values for each, and "candidates" of 2 to 4 real product families when the maker or product is still unknown. If enough is known to search for the product, set "missing" to [] and "question" to null.
 Reply with only JSON for this one fixture, in this shape:
-{"type":"A1","manufacturer":"...","catalog":"...","catalog_is_partial":false,"description":"...","size":null,"length_ft":null,"lamp":null,"lumens":null,"watts":null,"cct":null,"voltage":null,"mounting":null,"missing":[],"question":null,"candidates":[],"confidence":"high","notes":null}`;
+{"type":"A1","manufacturer":"...","catalog":null,"catalog_is_partial":false,"description":"...","size":null,"length_ft":null,"optic":null,"lamp":null,"lumens":null,"watts":null,"cct":null,"voltage":null,"mounting":null,"missing":[],"choices":[],"candidates":[],"question":null,"confidence":"high","notes":null}`;
 
 const numv = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : null; };
 function lenFrom(...txt) {
@@ -441,19 +418,23 @@ function lenFrom(...txt) {
   }
   return null;
 }
+const ATTRS = ['manufacturer', 'size', 'length', 'lumen package', 'CCT', 'optic / distribution'];
+const attrKey = (a) => { a = String(a || '').toLowerCase(); return a.startsWith('manu') || a.startsWith('maker') ? 'manufacturer' : a.startsWith('size') ? 'size' : a.startsWith('len') ? 'length' : a.includes('lumen') ? 'lumen package' : a.includes('cct') || a.includes('color') || a.includes('colour') ? 'CCT' : a.includes('optic') || a.includes('distrib') || a.includes('beam') ? 'optic / distribution' : null; };
 function toItem(x, keep) {
-  const missing = Array.isArray(x.missing) ? x.missing.map(String).filter(Boolean).slice(0, 8) : [];
-  const cands = Array.isArray(x.candidates) ? x.candidates.map(c => typeof c === 'string' ? { cat: c, why: '' } : { cat: String(c?.catalog || c?.cat || ''), why: String(c?.reason || c?.why || '') }).filter(c => c.cat).slice(0, 4) : [];
+  let missing = Array.isArray(x.missing) ? [...new Set(x.missing.map(attrKey).filter(Boolean))] : [];
+  const choices = Array.isArray(x.choices) ? x.choices.map(c => ({ attr: attrKey(c?.attr), options: Array.isArray(c?.options) ? c.options.map(String).filter(Boolean).slice(0, 6) : [] })).filter(c => c.attr && c.options.length && missing.includes(c.attr)) : [];
+  const cands = Array.isArray(x.candidates) ? x.candidates.map(c => typeof c === 'string' ? { mfr: '', cat: c, why: '' } : { mfr: String(c?.manufacturer || ''), cat: String(c?.product || c?.catalog || c?.cat || ''), why: String(c?.why || c?.reason || '') }).filter(c => c.cat).slice(0, 4) : [];
   const it = {
-    ...(keep || {}), type: x.type || '', mfr: x.manufacturer || '', cat: x.catalog || '', desc: x.description || '', size: x.size || '', lamp: x.lamp || '',
+    ...(keep || {}), type: x.type || '', mfr: x.manufacturer || '', cat: x.catalog || '', desc: x.description || '', size: x.size || '', optic: x.optic || '', lamp: x.lamp || '',
     lumens: numv(x.lumens), watts: numv(x.watts), cct: x.cct || '', volts: x.voltage || '', mount: x.mounting || '', notes: x.notes || '',
   };
   it.lenFt = numv(x.length_ft) ?? lenFrom(it.size, it.desc);
-  it.open = { missing, q: x.question || '', cands, partial: !!x.catalog_is_partial, conf: ['high', 'medium', 'low'].includes(x.confidence) ? x.confidence : '' };
-  if (!it.cat && !missing.some(m => /catalog/i.test(m))) it.open.missing.unshift('catalog number');
+  if (!it.mfr && !it.cat && !missing.includes('manufacturer')) missing.unshift('manufacturer');
+  if (it.mfr) missing = missing.filter(m => m !== 'manufacturer');
+  it.open = { missing, q: missing.length ? (x.question || '') : '', cands, choices, partial: !!x.catalog_is_partial || (!it.cat && !!it.mfr), conf: ['high', 'medium', 'low'].includes(x.confidence) ? x.confidence : '' };
   return it;
 }
-const needsInfo = (o) => !!o && (o.partial || (o.missing && o.missing.length) || !!o.q);
+const needsInfo = (o) => !!o && !o.ok && !!(o.missing && o.missing.length);
 
 /* Large screenshots are cut into overlapping strips so small schedule text stays legible after the AI downsizes each image. */
 async function tileImage(file, maxTiles) {
@@ -542,21 +523,20 @@ function openBlock(o, scope) {
   if (!needsInfo(o)) return '';
   const sc = esc(scope), st = S.oStat[scope] || {};
   const it = scopeGet(scope)?.item || {};
-  const ph = (o.missing || []).some(m => /catalog|manufacturer/i.test(m)) ? 'e.g. Lithonia CPX 2X4 4000LM 40K' : (o.missing || []).some(m => /length/i.test(m)) ? 'e.g. 8 ft' : 'e.g. 4000K, 5000 lm, wide optic';
   return '<div class="msg warn" style="margin-top:8px">' +
-    (o.partial ? '<div><b>Catalog number is incomplete</b>, so no single IES file fits yet.</div>' : '') +
-    (o.missing?.length ? '<div>Missing: ' + esc(o.missing.join(', ')) + '</div>' : '') +
-    (o.q ? '<div style="margin-top:4px"><b>' + esc(o.q) + '</b></div>' : '') +
-    (o.cands?.length ? '<div style="margin-top:6px">Options shown in the material:</div>' + o.cands.map((c, i) => '<div class="row" style="margin-top:4px"><button class="sm" data-oa="cand" data-sc="' + sc + '" data-i="' + i + '">Use</button><span><b>' + esc(c.cat) + '</b>' + (c.why ? ' <span class="mut">' + esc(c.why) + '</span>' : '') + '</span></div>').join('') : '') +
-    (it.answers?.length ? '<div class="small mut" style="margin-top:4px">You said: ' + esc(it.answers.join(' · ')) + '</div>' : '') +
-    '<form class="row oform" data-sc="' + sc + '" style="margin-top:8px"><input name="a" data-oin="' + sc + '" autocomplete="off" aria-label="Your answer" placeholder="' + esc(ph) + '" value="' + esc(st.draft || '') + '" style="flex:1;min-width:160px"' + (st.busy ? ' disabled' : '') + '><button type="submit" class="sm pri"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Updating…' : 'Send answer') + '</button><button type="button" class="sm" data-oa="ok" data-sc="' + sc + '">It’s fine as is</button></form>' +
+    (o.q ? '<div><b>' + esc(o.q) + '</b></div>' : '<div><b>A bit more detail picks the right IES file.</b></div>') +
+    '<div class="small" style="margin-top:2px">Still unknown: ' + esc(o.missing.join(', ')) + '</div>' +
+    (o.cands?.length ? '<div class="small" style="margin-top:8px">Likely products (pick one, and the IES search confirms it):</div>' + o.cands.map((c, i) => '<div class="row" style="margin-top:4px"><button class="sm" data-oa="cand" data-sc="' + sc + '" data-i="' + i + '">Pick</button><span><b>' + esc([c.mfr, c.cat].filter(Boolean).join(' ')) + '</b>' + (c.why ? ' <span class="mut">' + esc(c.why) + '</span>' : '') + '</span></div>').join('') : '') +
+    (o.choices || []).map((c, gi) => '<div class="small" style="margin-top:8px">' + esc(c.attr[0].toUpperCase() + c.attr.slice(1)) + ':</div><div class="row" style="margin-top:4px">' + c.options.map((v, i) => '<button class="sm" data-oa="pick" data-sc="' + sc + '" data-g="' + gi + '" data-i="' + i + '">' + esc(v) + '</button>').join('') + '</div>').join('') +
+    (it.answers?.length ? '<div class="small mut" style="margin-top:6px">You said: ' + esc(it.answers.join(' · ')) + '</div>' : '') +
+    '<form class="row oform" data-sc="' + sc + '" style="margin-top:10px"><input name="a" data-oin="' + sc + '" autocomplete="off" aria-label="What you know about this fixture" placeholder="Or type what you know, e.g. Lithonia, 2x4, 4000 lm" value="' + esc(st.draft || '') + '" style="flex:1;min-width:160px"' + (st.busy ? ' disabled' : '') + '><button type="submit" class="sm pri"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Updating…' : 'Send') + '</button><button type="button" class="sm" data-oa="ok" data-sc="' + sc + '">Good enough, find the IES</button></form>' +
     (st.msg ? '<div class="small" style="margin-top:6px;color:' + (st.err ? '#ffc2b6' : 'var(--ink)') + '">' + esc(st.msg) + '</div>' : '') + '</div>';
 }
 function scopeGet(sc) {
   if (sc.startsWith('p:')) { const p = S.pending.find(x => x.pk === sc.slice(2)); return p && { item: p, save: async (n) => { Object.assign(p, n); renderPending(); } }; }
   const id = sc.slice(2), f = S.fixtures.get(id); return f && { item: { ...f, id }, save: (n) => saveFixture(id, n) };
 }
-function asJson(it) { return { type: it.type, manufacturer: it.mfr, catalog: it.cat, catalog_is_partial: !!it.open?.partial, description: it.desc, size: it.size, length_ft: it.lenFt, lamp: it.lamp, lumens: it.lumens, watts: it.watts, cct: it.cct, voltage: it.volts, mounting: it.mount, missing: it.open?.missing || [], candidates: (it.open?.cands || []).map(c => ({ catalog: c.cat, reason: c.why })), notes: it.notes }; }
+function asJson(it) { return { type: it.type, manufacturer: it.mfr, catalog: it.cat || null, catalog_is_partial: !!it.open?.partial, description: it.desc, size: it.size, length_ft: it.lenFt, optic: it.optic, lamp: it.lamp, lumens: it.lumens, watts: it.watts, cct: it.cct, voltage: it.volts, mounting: it.mount, missing: it.open?.missing || [], candidates: (it.open?.cands || []).map(c => ({ manufacturer: c.mfr, product: c.cat, why: c.why })), notes: it.notes }; }
 function rerender(sc) { if (sc.startsWith('p:')) renderPending(); else render(); }
 // After a fixture is settled: a pending one joins the library and its IES search starts.
 async function settled(sc, g) {
@@ -590,15 +570,16 @@ async function answer(sc) {
     if (Array.isArray(x)) x = x[0];
     if (!x || typeof x !== 'object') throw { code: 'invalid_json' };
     const n = toItem(x);
-    for (const k of ['type', 'mfr', 'cat', 'desc', 'size', 'lamp', 'cct', 'volts', 'mount']) if (!n[k] && g.item[k]) n[k] = g.item[k];
+    for (const k of ['type', 'mfr', 'cat', 'desc', 'size', 'optic', 'lamp', 'cct', 'volts', 'mount']) if (!n[k] && g.item[k]) n[k] = g.item[k];
     for (const k of ['lumens', 'watts', 'lenFt']) if (n[k] == null && g.item[k] != null) n[k] = g.item[k];
     if (!n.notes) n.notes = g.item.notes || '';
-    if (n.cat && n.open.missing) { n.open.missing = n.open.missing.filter(m => !(/catalog/i.test(m) && !n.open.partial)); }
+    if (n.mfr) n.open.missing = n.open.missing.filter(m => m !== 'manufacturer');
+    n.open.choices = n.open.choices.filter(c => n.open.missing.includes(c.attr));
     const keep = sc.startsWith('p:') ? { pk: g.item.pk, bid: g.item.bid } : {};
     S.oStat[sc] = { draft: '' };
     await g.save({ ...keep, ...n, answers });
     if (!needsInfo(n.open)) { await settled(sc, scopeGet(sc) || g); return; }
-    S.oStat[sc].msg = 'Thanks, that helped. One more thing is needed, shown above.';
+    S.oStat[sc].msg = 'Thanks. Pick or type the rest above, or use “Good enough”.';
     rerender(sc);
   } catch (e) {
     const m = { rate_limited: 'Too many AI requests right now. Try again in a minute.', not_granted: 'AI was declined for this view.', invalid_json: 'The AI answer couldn’t be read. Send it again.', refused: 'The AI couldn’t use that answer. Try wording it differently.' };
@@ -612,12 +593,26 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-oa]'); if (!b) return;
   const sc = b.dataset.sc, g = scopeGet(sc); if (!g) return;
   const o = { ...(g.item.open || {}) };
+  const finish = async (patch) => {
+    const missing = patch.open.missing;
+    patch.open.choices = (patch.open.choices || []).filter(c => missing.includes(c.attr));
+    patch.open.q = '';
+    await g.save(patch);
+    if (!needsInfo(patch.open)) await settled(sc, scopeGet(sc) || g); else rerender(sc);
+  };
   if (b.dataset.oa === 'cand') {
     const c = o.cands[+b.dataset.i];
-    const missing = (o.missing || []).filter(m => !/catalog/i.test(m));
-    const open = { ...o, partial: false, cands: [], missing, q: missing.length ? o.q : '' };
-    await g.save({ cat: c.cat, lenFt: g.item.lenFt ?? lenFrom(c.cat, c.why), open });
-    if (!needsInfo(open)) await settled(sc, scopeGet(sc) || g); else rerender(sc);
+    const missing = (o.missing || []).filter(m => m !== 'manufacturer');
+    await finish({ mfr: c.mfr || g.item.mfr, cat: g.item.cat || c.cat, open: { ...o, partial: !g.item.cat, cands: [], missing } });
+  } else if (b.dataset.oa === 'pick') {
+    const grp = o.choices[+b.dataset.g], v = grp.options[+b.dataset.i], patch = { open: { ...o, missing: (o.missing || []).filter(m => m !== grp.attr) } };
+    if (grp.attr === 'manufacturer') { patch.mfr = v; patch.open.cands = []; }
+    else if (grp.attr === 'size') { patch.size = v; const L = lenFrom(v); if (L && !/x/i.test(v)) patch.lenFt = L; }
+    else if (grp.attr === 'length') patch.lenFt = lenFrom(v) ?? numv(v);
+    else if (grp.attr === 'lumen package') patch.lumens = numv(v);
+    else if (grp.attr === 'CCT') patch.cct = v;
+    else patch.optic = v;
+    await finish(patch);
   } else if (b.dataset.oa === 'ok') {
     const open = { ...o, missing: [], q: '', partial: false, cands: [], ok: true };
     await g.save({ open });
@@ -782,9 +777,10 @@ async function findPhotometry(id) {
   S.busy = { id, msg: 'Searching the web for the maker’s photometry page… about 20–60 seconds.' }; render();
   const prompt = `Find where the IES photometric file for this luminaire can be downloaded from the manufacturer.
 Manufacturer: ${fx.mfr || 'unknown'}
-Catalog / ordering number: ${fx.cat || 'unknown'}
+Catalog number or product family: ${fx.cat || 'not given (find the product that best fits the description)'}
 Description: ${fx.desc || ''}
 Scheduled size / length: ${fx.size || ''} ${fx.lenFt ? fx.lenFt + ' ft' : 'not stated'}
+Lumens: ${fx.lumens || 'not stated'}; CCT: ${fx.cct || 'not stated'}; optic: ${fx.optic || 'not stated'}
 
 Search the web. Prefer the manufacturer's own website. Only give URLs you actually found in search results; never construct or guess a URL.
 Reply with only JSON:
@@ -824,10 +820,10 @@ async function dl(filename, data) {
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function scheduleRows(pid) {
   const names = namesFor(pid);
-  const head = ['Type', 'Manufacturer', 'Catalog', 'Description', 'Size', 'Length ft', 'Needs info', 'Lamp', 'Schedule lumens', 'Schedule watts', 'CCT', 'Voltage', 'Mounting', 'IES status', 'IES file name', 'Original IES file', 'IES lumens', 'IES length ft', 'IES input watts', 'IES lm/W', 'Max cd', 'Beam C0-180', 'Beam C90-270', 'Photometry page', 'Notes'];
+  const head = ['Type', 'Manufacturer', 'Catalog', 'Description', 'Size', 'Length ft', 'Needs info', 'Lamp', 'Schedule lumens', 'Schedule watts', 'CCT', 'Voltage', 'Mounting', 'IES status', 'IES file name', 'Original IES file', 'Maker in IES file', 'Catalog in IES file', 'IES lumens', 'IES length ft', 'IES input watts', 'IES lm/W', 'Max cd', 'Beam C0-180', 'Beam C90-270', 'Photometry page', 'Notes'];
   const rows = fixturesOf(pid).map(fx => {
     const s = fx.ies?.s;
-    return [fx.type, fx.mfr, fx.cat, fx.desc, fx.size, fx.lenFt, needsInfo(fx.open) ? [fx.open.partial ? 'catalog incomplete' : '', ...(fx.open.missing || [])].filter(Boolean).join('; ') : '', fx.lamp, fx.lumens, fx.watts, fx.cct, fx.volts, fx.mount, fx.ies ? 'Found' : 'Needed', fx.ies ? names.get(fx.id) : names.get(fx.id) + ' (planned)', fx.ies?.orig || '',
+    return [fx.type, fx.mfr, fx.cat, fx.desc, fx.size, fx.lenFt, needsInfo(fx.open) ? [fx.open.partial ? 'catalog incomplete' : '', ...(fx.open.missing || [])].filter(Boolean).join('; ') : '', fx.lamp, fx.lumens, fx.watts, fx.cct, fx.volts, fx.mount, fx.ies ? 'Found' : 'Needed', fx.ies ? names.get(fx.id) : names.get(fx.id) + ' (planned)', fx.ies?.orig || '', s?.mfr || '', s?.cat || s?.lum || '',
       s ? Math.round(s.lumens) : '', iesLenFt(s) ? iesLenFt(s).toFixed(2) : '', s?.watts || '', s?.efficacy ? s.efficacy.toFixed(1) : '', s ? Math.round(s.maxCd) : '', s?.beam?.[0]?.b != null ? s.beam[0].b.toFixed(1) : '', s?.beam?.[1]?.b != null ? s.beam[1].b.toFixed(1) : '', fx.links?.page || '', fx.notes];
   });
   return [head, ...rows];
@@ -890,8 +886,6 @@ function render() {
   $('proj').innerHTML = projs.length ? projs.map(([id, p]) => '<option value="' + esc(id) + '"' + (id === pid ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') : '<option>No project yet</option>';
   $('proj').disabled = !projs.length; $('renProj').disabled = !projs.length;
   $('libTitle').textContent = pid ? S.projects.get(pid).name : 'Library';
-  const ex = { type: 'A1', mfr: 'Lithonia Lighting', cat: 'LBL4 LP840', lumens: 4000, cct: '4000K', desc: '4ft LED linear' };
-  $('tplEx').innerHTML = 'Example: <b>' + esc(baseName(ex, S.projects.get(pid) || { name: 'Project', num: '24-0318' })) + '.ies</b>';
   renderLib(pid); renderDetail(pid); renderTray();
 }
 function renderLib(pid) {
@@ -911,7 +905,7 @@ function renderLib(pid) {
       '<td class="num small">' + (fx.lumens ? nf(fx.lumens) + ' lm' : '–') + '<br>' + (fx.watts ? nf(fx.watts, 1) + ' W' : '') + (fx.lenFt ? '<br>' + ft(fx.lenFt) + '' : '') + '</td>' +
       '<td>' + (Q.cur === fx.id ? '<div class="small" style="color:var(--teal)">Searching…</div>' : Q.list.includes(fx.id) ? '<div class="small mut">Queued</div>' : (!fx.ies && (fx.links?.page || fx.links?.ies) ? '<div class="small" style="color:var(--teal)">Page found</div>' : '')) + (fx.ies ? '<span class="badge b-ok">Found</span>' + (s ? '<div class="small num mut">' + nf(s.lumens) + ' lm' + (s.efficacy ? ' · ' + nf(s.efficacy) + ' lm/W' : '') + '</div>' : '') : '<span class="badge b-need">Needed</span>') +
       (chk.length ? '<div><span class="badge b-warn">Check</span></div>' : '') + (needsInfo(fx.open) ? '<div><span class="badge b-need">Needs info</span></div>' : '') + '</td>' +
-      '<td class="fn">' + esc(names.get(fx.id) || '') + '</td></tr>';
+      '<td><div class="tm" style="font-size:14px">' + esc(names.get(fx.id) || '') + '</div>' + fileProof(fx, chk) + '</td></tr>';
   }).join('');
 }
 $('lib').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; S.sel = tr.dataset.id; S.view = null; render(); if (innerWidth < 900) $('detail').scrollIntoView({ behavior: 'smooth' }); };
@@ -919,6 +913,15 @@ $('q').oninput = () => renderLib(activeId());
 
 function iesLenFt(s) { if (!s?.dims) return null; const k = s.dims.u === 'm' ? 3.28084 : 1; const L = Math.max(s.dims.w, s.dims.l) * k; return L > 0 ? L : null; }
 function lengthOk(fx) { const s = fx.ies?.s, il = iesLenFt(s), sl = fx.lenFt; if (!s || !il || !sl || sl < 2) return ''; const r = il / sl; return r >= 0.8 && r <= 1.2 ? 'Length matches: the IES luminous length is ' + ft(il) + ' for a ' + ft(sl) + ' fixture.' : ''; }
+// What the attached file says about itself, so A1.ies can be confirmed at a glance.
+function fileProof(fx, chk) {
+  const s = fx.ies?.s;
+  if (!s) return '<div class="fn">Planned for ' + esc([fx.mfr, fx.cat || fx.desc].filter(Boolean).join(' ') || 'this fixture') + '</div>';
+  const inside = [s.mfr, s.cat].filter(Boolean).join(' ') || s.lum || 'no maker or catalog in the file';
+  const ok = !chk.length && (s.cat || s.mfr);
+  return '<div class="fn">File says: <b style="color:var(--ink)">' + esc(inside) + '</b>' + (s.lum && s.cat ? ' · ' + esc(s.lum) : '') + '</div>' +
+    '<div class="small">' + (ok ? '<span style="color:var(--teal)">✓ Matches this fixture</span>' : '<span style="color:#ff9b88">Check this is the right file</span>') + '</div>';
+}
 function checks(fx) {
   const out = [], s = fx.ies?.s; if (!s) return out;
   const a = norm(fx.cat), b = norm(s.cat);
@@ -960,8 +963,8 @@ function renderDetail(pid) {
     '<div class="row" style="justify-content:space-between"><h2><span class="tm" style="font-size:20px">' + esc(fx.type || '—') + '</span> ' + esc(fx.mfr || '') + ' ' + esc(fx.cat || '') + '</h2>' +
     (fx.ies ? '<span class="badge b-ok">IES found</span>' : '<span class="badge b-need">IES needed</span>') + '</div>' +
     openBlock(fx.open, 'f:' + id) +
-    '<div class="form" style="margin-top:12px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div>' +
-    '<div class="msg" style="margin-top:12px">File name: <b>' + esc(name) + '</b>' + (fx.ies?.orig ? ' <span class="mut">(from ' + esc(fx.ies.orig) + ')</span>' : '') + '</div>' +
+    '<div class="form" style="margin-top:12px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div>' +
+    '<div class="msg" style="margin-top:12px">File name: <b>' + esc(name) + '</b>' + (fx.ies?.orig ? ' <span class="mut">(renamed from ' + esc(fx.ies.orig) + ')</span>' : '') + fileProof(fx, checks(fx)) + '</div>' +
     '<h3 style="margin-top:16px">Photometry</h3>' +
     (fx.ies ? '' : '<p class="small mut" style="margin:4px 0">This page can’t download files from maker sites, because browsers block that. Open a link below, download the .ies (or the photometry .zip), and drop it here. It gets checked, renamed and filed.</p>') +
     '<div class="row small" style="margin-top:6px">' + sl.map(x => link(x.u, x.t)).join(' · ') + '</div>' +

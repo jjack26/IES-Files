@@ -5,9 +5,9 @@ A browser tool for building a per-project library of lighting fixtures and their
 ## What it does
 
 - **Read fixtures.** Type or paste fixture info, paste a schedule screenshot with Ctrl+V, or drop a cutsheet PDF or photo into one box, then press **Find IES** (or Enter). AI reads the type mark, manufacturer, catalog number, size, length, lumens and watts for every row.
-- **Ask instead of guess.** When a fixture isn't specific enough, the tool says what's missing, asks one question and offers options shown in the material. Your answer re-runs the read with the original input. It never invents a catalog number.
+- **Pick instead of type.** When a fixture is vague (say "2x4 LED troffer, 4000K"), the tool offers likely products and common values (lumen package, CCT, optic, size) to pick from. You can also type what you know in plain words. It never asks for or invents a catalog number.
 - **Find the IES page.** For each fixture it runs a web search for the maker's photometry page and keeps only links the search actually found. Downloading the .ies file is manual, because browsers block one site from pulling files off another.
-- **File the IES.** Drop .ies files (or a maker's .zip). Each is validated (LM-63-1986/1991/1995/2002/2019), matched to a fixture by catalog number and renamed to your naming pattern, such as `{type}_{mfr}_{cat}`.
+- **File the IES.** Drop .ies files (or a maker's .zip). Each is validated (LM-63-1986/1991/1995/2002/2019), matched to a fixture by catalog number and renamed to the fixture's type mark, such as `A1.ies`. Beside the name, the library shows the maker and catalog written inside the file, so you can confirm it's the right one.
 - **Analyze.** Polar candela plot, total lumens (integrated from the candela table), lm/W, max candela, beam and field angles, zonal lumens, luminous size and the file's keywords.
 - **Fail-safes.** Flags an IES file whose length doesn't match the schedule (for example a 4 ft file on an 8 ft fixture), or whose catalog number, lumens or watts differ from the schedule.
 - **Export.** A .zip with the renamed IES files plus `fixture-schedule.csv`, a .csv on its own, or a copy-paste list for Excel.
