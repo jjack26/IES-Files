@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HEI IES Fixture Library</title>
 <meta name="claude:search" content="An electrical designer's tool, organized by market sector and project, that turns pasted fixture schedules, cutsheet PDFs or photos into a per-project fixture list, using AI to read manufacturer, catalog number and type mark. Each fixture gets a standard IES file name and a link to the maker's photometry page; dropped .ies files are checked, renamed and analyzed with a polar candela plot, lumens, efficacy and beam angles. When a fixture is ambiguous it asks for the missing detail or offers options, and it flags IES files whose length doesn't match the schedule. Similar to an IES viewer or photometric file manager.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -932,6 +933,7 @@ async function runQueue() {
     Q.cur = id; render();
     const r = await findPhotometry(id);
     if (r === 'stop') { Q.list = []; break; }
+    if (await fetchState() === 'granted') await autoFetch(id);
   }
   Q.cur = null; Q.running = false; render();
 }
@@ -1152,6 +1154,8 @@ function renderDetail(pid) {
     '<details id="editBox"' + (!fx.ies || needsInfo(fx.open) ? ' open' : '') + '><summary>Edit fixture info</summary><div class="form" style="margin-top:6px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('cri', 'CRI', 1) + inp('lmft', 'Lumens per foot', 1) + inp('dim', 'Dimming') + inp('optic', 'Optic / distribution') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div></details>' +
     '<div class="msg" style="margin-top:12px">File name: <b>' + esc(name) + '</b>' + (fx.ies?.orig ? ' <span class="mut">(renamed from ' + esc(fx.ies.orig) + ')</span>' : '') + fileProof(fx, checks(fx)) + '</div>' +
     '<h3 style="margin-top:16px">Photometry</h3>' +
+    '<div id="autoBox"></div>' +
+    (fx.auto?.notes?.length ? '<div class="msg" style="margin-top:8px"><b>Auto-download on ' + esc(fx.auto.at) + ':</b>' + fx.auto.notes.map(n => '<div class="small">' + esc(n) + '</div>').join('') + (AUTO.held.get(id) ? '<div class="row" style="margin-top:6px"><button class="sm" id="attachHeld">Attach ' + esc(AUTO.held.get(id).name) + ' anyway</button></div>' : '') + '</div>' : '') +
     (fx.ies ? '' : '<p class="small mut" style="margin:4px 0">This page can’t download files from maker sites, because browsers block that. Open a link below, download the .ies (or the photometry .zip), and drop it here. It gets checked, renamed and filed.</p>') +
     '<div class="row small" style="margin-top:6px">' + sl.map(x => link(x.u, x.t)).join(' · ') + '</div>' +
     (L.page || L.ies ? '<div class="msg" style="margin-top:8px">Found by AI web search on ' + esc(L.at) + ', so check it matches: ' + [link(L.page, 'Product page') + (L.page && L.pageSeen === false ? ' <span class="mut">(not among the search sources, so check it)</span>' : ''), link(L.ies, 'IES download') + (L.ies && L.iesSeen === false ? ' <span class="mut">(not among the search sources, so check it)</span>' : '')].filter(Boolean).join(' · ') + (L.family ? '<div class="small mut">' + esc(L.family) + '</div>' : '') + (L.pick ? '<div class="small">' + esc(L.pick) + '</div>' : '') + (L.notes ? '<div class="small mut">' + esc(L.notes) + '</div>' : '') + '</div>' : '') +
@@ -1166,7 +1170,9 @@ function renderDetail(pid) {
     '<div id="anBox" style="margin-top:14px"></div>' +
     '<div class="row" style="margin-top:14px;justify-content:space-between"><span class="row">' + (fx.ies ? '<button class="sm" id="dlOne">Download renamed .ies (zip)</button><button class="sm" id="copyName">Copy file name</button><button class="sm danger" id="rmIes">Remove IES</button>' : '<button class="sm" id="copyName">Copy file name</button>') + '</span><button class="sm danger" id="delFx">Delete fixture</button></div>';
   el.querySelectorAll('.form input').forEach(i => i.onchange = () => { const k = i.dataset.k; let v = i.value.trim(); if (['lumens', 'watts', 'lenFt', 'cri', 'lmft'].includes(k)) { v = parseFloat(v.replace(/,/g, '')); if (!isFinite(v)) v = null; } saveFixture(id, { [k]: v }); });
-  $('findBtn').onclick = () => findPhotometry(id);
+  $('findBtn').onclick = async () => { await findPhotometry(id); if (await fetchState() === 'granted') await autoFetch(id); };
+  drawAutoBox(id);
+  if ($('attachHeld')) $('attachHeld').onclick = async () => { const h = AUTO.held.get(id); if (!h) return; AUTO.held.delete(id); await attach(id, h, h.f); render(); };
   el.querySelector('[data-cpy]').onclick = () => copyDialog(id);
   wirePhoto(id);
   $('oneFile').onchange = (e) => { intakeIes([...e.target.files], id); e.target.value = ''; };
@@ -1205,7 +1211,7 @@ function glance(fx) {
     fact('Color temp', [fx.cct, fx.cri ? fx.cri + ' CRI' : ''].filter(Boolean).join(' · ')), fact('Lumens per foot', fx.lmft ? nf(fx.lmft) + ' lm/ft' : ''), fact('Dimming', fx.dim), fact('Mounting', fx.mount), fact('Size / length', [fx.size, fx.lenFt ? ft(fx.lenFt) : ''].filter(Boolean).join(' · ')),
     fact('Luminous shape', d ? d.shape + ' ' + nf(d.w, 2) + ' × ' + nf(d.l, 2) + ' ' + d.u : ''), fact('Photometry', s ? 'Type ' + s.type + ' · ' + (s.abs ? 'absolute' : 'relative') : ''), fact('Voltage', fx.volts),
   ].join('');
-  const ph = fx.photo ? '<div class="photo" id="photoBox"><img alt="Fixture photo" src="/_blob/' + encodeURIComponent(fx.photo) + '"></div><div class="row" style="margin-top:6px"><button class="sm" id="photoChange">Change photo</button><button class="sm" id="photoRm">Remove</button></div>'
+  const ph = fx.photo ? '<div class="photo" id="photoBox"><img alt="Fixture photo" src="/_blob/' + encodeURIComponent(fx.photo) + '"></div><div class="small mut" style="margin-top:4px">' + (fx.photoSrc?.auto ? 'Product photo downloaded from ' + esc(fx.photoSrc.host || 'the maker’s page') : 'Photo you added') + '</div><div class="row" style="margin-top:6px"><button class="sm" id="photoChange">Change photo</button><button class="sm" id="photoRm">Remove</button></div>'
     : '<div class="photo none" id="photoBox" tabindex="0" role="button" aria-label="Add a fixture photo">No fixture photo yet.<br>Click here and paste (Ctrl+V), drop, or choose an image or cutsheet page.' + (fx.links?.page ? '<br><br>The product page found by search has photos.' : '') + '</div>';
   return '<div class="glance"><div>' + ph + '<input type="file" id="photoFile" accept="image/*" hidden><div id="photoMsg" class="small mut"></div></div><div class="facts">' + facts + '</div></div>';
 }
@@ -1214,10 +1220,10 @@ async function assetsNs() { if (ASSETS === undefined) ASSETS = self.claude?.use 
 async function shrink(blob, max) {
   try { const b = await createImageBitmap(blob); const k = Math.min(1, max / Math.max(b.width, b.height)); const c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); } catch { return blob; }
 }
-async function setPhoto(id, blob) {
+async function setPhoto(id, blob, src) {
   const a = await assetsNs();
   if (!a) { const m = $('photoMsg'); if (m) m.textContent = 'Photos can’t be saved in this view.'; return false; }
-  try { const r = await a.upload(await shrink(blob, 1200), { type: 'image/jpeg' }); await saveFixture(id, { photo: r.id }); render(); return true; }
+  try { const r = await a.upload(await shrink(blob, 1200), { type: 'image/jpeg' }); await saveFixture(id, { photo: r.id, photoSrc: src || null }); render(); return true; }
   catch (e) { const m = $('photoMsg'); if (m) m.textContent = 'The photo didn’t save (' + (e?.code || 'error') + ').'; return false; }
 }
 function wirePhoto(id) {
@@ -1226,7 +1232,7 @@ function wirePhoto(id) {
   $('photoFile').onchange = (e) => { const f = e.target.files[0]; if (f) setPhoto(id, f); e.target.value = ''; };
   if ($('photoChange')) $('photoChange').onclick = pick;
   if ($('photoRm')) $('photoRm').onclick = async () => {
-    const fx = S.fixtures.get(id), pidPhoto = fx?.photo; await saveFixture(id, { photo: null });
+    const fx = S.fixtures.get(id), pidPhoto = fx?.photo; await saveFixture(id, { photo: null, photoSrc: null });
     const shared = [...S.fixtures.entries()].some(([k, f]) => k !== id && f.photo === pidPhoto);
     if (pidPhoto && !shared) { const a = await assetsNs(); a?.delete(pidPhoto).catch(() => {}); }
     render();
@@ -1288,6 +1294,136 @@ function analyzer(box, f, fx) {
       f.V.map((v, j) => '<tr><th>' + v + '°</th>' + f.cd.map(r => '<td>' + nf(r[j], r[j] < 10 ? 1 : 0) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
   };
 }
+
+/* ---------- auto-download, desktop app only ----------
+   A web page can't download files from other sites, so this runs only in the installed desktop app,
+   where it uses curl on this computer. It opens the product page that search found, takes the page's
+   own product image and any directly linked .ies or photometry .zip, and attaches an IES file only when
+   it parses and matches the fixture. Nothing is made up: if no file is openly linked, it says so. */
+const AUTO = { held: new Map(), busy: new Set() };
+let DESK;
+async function desk() { if (DESK === undefined) DESK = self.claude?.use ? await claude.use('desktop').catch(() => null) : null; return DESK; }
+async function fetchState() { const d = await desk(); if (!d?.childProcess) return 'none'; return d.permissions.state('full-access').catch(() => 'unavailable'); }
+async function drawAutoBox(id) {
+  const el = $('autoBox'); if (!el) return;
+  const d = await desk(), st = await fetchState();
+  if (!document.body.contains(el)) return;
+  if (st === 'none') {
+    const inst = d?.install ? await d.install.state().catch(() => 'unavailable') : 'unavailable';
+    if (inst === 'available' || (inst === 'installed' && d.install.open)) {
+      el.innerHTML = '<div class="msg small">In the desktop app, this page downloads the IES file and product photo for you when the maker’s page links them openly. A web page can’t do that. <button class="sm" id="instApp">' + (inst === 'installed' ? 'Open the app' : 'Install as app') + '</button></div>';
+      $('instApp').onclick = () => (inst === 'installed' ? d.install.open() : d.install.request()).catch(() => {});
+    } else el.innerHTML = '';
+    return;
+  }
+  if (st === 'granted') { el.innerHTML = '<div class="row" style="margin-top:6px"><button class="sm" id="autoNow"' + (AUTO.busy.has(id) ? ' disabled' : '') + '>' + (AUTO.busy.has(id) ? 'Downloading…' : 'Download IES and photo now') + '</button><span class="small mut">Runs by itself after each search.</span></div>'; $('autoNow').onclick = () => autoFetch(id); return; }
+  if (st === 'denied') { el.innerHTML = '<div class="msg small">Auto-download is off because file access was declined. <button class="sm" id="permMg">Change permissions</button></div>'; $('permMg').onclick = () => d.permissions.manage().catch(() => {}); return; }
+  if (st === 'prompt') { el.innerHTML = '<div class="msg small">Let this app download IES files and product photos for you. It asks once for access to run downloads on this computer. <button class="sm pri" id="permAsk">Turn on auto-download</button></div>'; $('permAsk').onclick = async () => { await d.permissions.request(['full-access']).catch(() => {}); drawAutoBox(id); if (await fetchState() === 'granted') autoFetch(id); }; return; }
+  el.innerHTML = '<div class="msg small">Auto-download isn’t available for this app right now.</div>';
+}
+async function curlGet(url, maxBytes) {
+  if (!/^https:\/\/[^\s"'<>\\]+$/i.test(url)) throw new Error('not a plain https link');
+  const d = await desk(), win = (await d.os.platform()) === 'win32';
+  const tmp = String(await d.os.tmpdir()).replace(/[\\/]+$/, ''), path = tmp + (win ? '\\' : '/') + 'hei-ies-' + uid8() + '.bin';
+  const code = await new Promise((res) => {
+    const p = d.childProcess.spawn(win ? 'curl.exe' : 'curl', ['-sSL', '--fail', '--max-time', '45', '--max-filesize', String(maxBytes), '-A', 'Mozilla/5.0', '-o', path, url]);
+    p.on('error', () => res(-1)); p.on('exit', (c) => res(c));
+  });
+  if (code !== 0) { await d.fs.rm(path, { force: true }).catch(() => {}); throw new Error(code === -1 ? 'curl isn’t available' : code === 22 ? 'the site refused the download' : 'download failed'); }
+  const bytes = await d.fs.readFile(path); await d.fs.rm(path, { force: true }).catch(() => {});
+  return bytes;
+}
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+function absUrl(x, base) { try { const u = new URL(x.replace(/&amp;/g, '&'), base); return u.protocol === 'https:' ? u.href : null; } catch { return null; } }
+function metaImage(html, base) {
+  const m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*>/i);
+  const c = m && m[0].match(/content=["']([^"']+)["']/i);
+  return c ? absUrl(c[1], base) : null;
+}
+function iesLinks(html, base) {
+  const out = new Set(); const re = /href=["']([^"'#]+)["']/gi; let m;
+  while ((m = re.exec(html)) && out.size < 12) {
+    const raw = m[1];
+    if (/\.ies(\?|$)/i.test(raw) || (/\.zip(\?|$)/i.test(raw) && /ies|photometr/i.test(raw))) { const u = absUrl(raw, base); if (u) out.add(u); }
+  }
+  return [...out];
+}
+function sniffImg(b) {
+  if (b[0] === 0xFF && b[1] === 0xD8) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45) return 'image/webp';
+  return null;
+}
+const dec = (b) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); } };
+async function iesFromBytes(b, u) {
+  if (b[0] === 0x50 && b[1] === 0x4B) {
+    const Z = await zipLib(); const z = await Z.loadAsync(b); const out = [];
+    for (const e of Object.values(z.files)) if (!e.dir && /\.ies$/i.test(e.name) && !/__MACOSX/.test(e.name) && out.length < 200) out.push({ name: e.name.split('/').pop(), text: dec(await e.async('uint8array')) });
+    return out;
+  }
+  const t = dec(b);
+  return /TILT\s*=/i.test(t) ? [{ name: decodeURIComponent(new URL(u).pathname.split('/').pop() || 'download.ies'), text: t }] : [];
+}
+// Rank downloaded IES files against the fixture; only a clear match gets attached.
+function pickIes(fx, files) {
+  let best = null;
+  for (const g of files) {
+    let f; try { f = IES.parse(g.text); f._name = g.name; } catch { continue; }
+    const s = summarize(f), key = norm(g.name + ' ' + (f.keywords.LUMCAT || ''));
+    let score = matchScore(fx, f), why = [];
+    const cctNum = String(fx.cct || '').match(/(\d{2})\d{2}\s*K/i); if (cctNum && (key.includes(cctNum[1] + 'K') || key.includes(cctNum[1] + '00'))) score += 10;
+    const lm = fx.lmft || fx.lumens; if (lm && key.includes(String(Math.round(lm)))) score += 10;
+    const il = iesLenFt(s), sl = fx.lenFt; let lenBad = false;
+    if (il && sl && sl >= 2) { const r = il / sl; if (r >= 0.8 && r <= 1.2) score += 10; else { lenBad = true; why.push('it is ' + ft(il) + ' long, not ' + ft(sl)); } }
+    if (score < 50) why.push('its catalog (' + (f.keywords.LUMCAT || g.name) + ') isn’t a clear match');
+    const c = { ...g, f, score, ok: score >= 50 && !lenBad, why: why.join('; ') };
+    if (!best || (c.ok && !best.ok) || (c.ok === best.ok && c.score > best.score)) best = c;
+  }
+  return best;
+}
+async function autoFetch(id) {
+  if (AUTO.busy.has(id)) return;
+  const fx0 = S.fixtures.get(id); if (!fx0 || (await fetchState()) !== 'granted') return;
+  AUTO.busy.add(id); drawAutoBox(id);
+  const notes = [], L = fx0.links || {};
+  try {
+    let html = '';
+    if (L.page) { try { html = dec(await curlGet(L.page, 6e6)); } catch (e) { notes.push('Couldn’t open the product page (' + e.message + ').'); } }
+    else notes.push('No product page was found yet, so there was nothing to download from. Run the search first.');
+    if (!S.fixtures.get(id)?.photo && html) {
+      const img = metaImage(html, L.page);
+      if (img) { try { const b = await curlGet(img, 12e6), t = sniffImg(b); if (t && await setPhoto(id, new Blob([b], { type: t }), { auto: true, host: hostOf(img), url: img })) notes.push('Product photo added from ' + hostOf(img) + '.'); else notes.push('The page’s product image wasn’t a usable picture.'); } catch (e) { notes.push('The product photo couldn’t be downloaded (' + e.message + ').'); } }
+      else notes.push('The product page has no main product image to take.');
+    }
+    if (!S.fixtures.get(id)?.ies) {
+      let found = iesLinks(html, L.page || 'https://x.invalid/');
+      if (!found.length && html) {
+        // One level deeper: the maker's own photometry or downloads pages linked from the product page.
+        const re = /href=["']([^"'#]+)["']/gi, deeper = new Set(); let m;
+        while ((m = re.exec(html)) && deeper.size < 3) { const u = absUrl(m[1], L.page); if (u && hostOf(u) === hostOf(L.page) && /photometr|ies|download|spec/i.test(m[1]) && u !== L.page) deeper.add(u); }
+        for (const u of deeper) { try { found = found.concat(iesLinks(dec(await curlGet(u, 6e6)), u)); } catch { } if (found.length) break; }
+      }
+      const urls = [...new Set([L.ies, ...found].filter(Boolean))].slice(0, 6);
+      if (!urls.length) notes.push('The product page doesn’t link an IES file directly' + (html ? '' : ' (page not opened)') + '. Download it from the maker’s page, or ask the maker' + (S.fixtures.get(id).lenFt >= 12 ? ' for a custom-length photometric file' : '') + '.');
+      let done = false, held = null;
+      for (const u of urls) {
+        let files; try { files = await iesFromBytes(await curlGet(u, 30e6), u); } catch (e) { notes.push('Couldn’t download ' + hostOf(u) + ' file (' + e.message + ').'); continue; }
+        if (!files.length) { notes.push('A linked file from ' + hostOf(u) + ' wasn’t an IES file.'); continue; }
+        const best = pickIes(S.fixtures.get(id), files); if (!best) continue;
+        if (best.ok) { await attach(id, { name: best.name, text: best.text }, best.f); notes.push('IES file ' + best.name + ' downloaded from ' + hostOf(u) + ' and attached as ' + namesFor(S.fixtures.get(id).pid).get(id) + '.'); done = true; break; }
+        if (!held || best.score > held.score) held = best;
+      }
+      if (!done && held) { AUTO.held.set(id, held); notes.push('Downloaded ' + held.name + ', but didn’t attach it because ' + held.why + '.' + (/long/.test(held.why) ? ' A shorter file shouldn’t be repeated to stand in for a longer run.' : '')); }
+    }
+  } finally {
+    AUTO.busy.delete(id);
+    if (S.fixtures.get(id)) await saveFixture(id, { auto: { at: today(), notes: notes.slice(0, 8) } });
+    render();
+  }
+}
+// The installed app gets its own icon.
+(async () => { const d = await desk(); if (!d?.app?.dock) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); if (!x) return; x.fillStyle = '#0b1433'; x.fillRect(0, 0, 256, 256); const g = x.createRadialGradient(128, 150, 10, 128, 150, 110); g.addColorStop(0, '#ffffff'); g.addColorStop(.35, '#f7e463'); g.addColorStop(.7, 'rgba(79,193,198,.5)'); g.addColorStop(1, 'rgba(11,20,51,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(128, 70); x.lineTo(40, 230); x.lineTo(216, 230); x.closePath(); x.fill(); x.fillStyle = '#e8ecf8'; x.fillRect(88, 52, 80, 18); d.app.dock.setIcon(c.toDataURL('image/png')).catch(() => {}); })();
 
 /* ---------- find existing fixtures: strictly inside the selected sector ---------- */
 function findExisting() {

@@ -22,6 +22,10 @@ A browser tool for building a reusable library of lighting fixtures and their IE
 - **Fail-safes.** Flags an IES file whose length doesn't match the schedule (for example a 4 ft file on an 8 ft fixture), or whose catalog number, lumens or watts differ from the schedule.
 - **Export.** A .zip with the renamed IES files plus `fixture-schedule.csv`, a .csv on its own, or a copy-paste list for Excel.
 
+## Auto-download (desktop app only)
+
+A web page can't download files from other sites, so in a browser the tool links the maker's page and you drop the file in. Installed as an app from the Claude desktop app (with file access allowed), it uses `curl` on your computer to open the product page search found. It takes the page's product image, and downloads any `.ies` or photometry `.zip` the page links directly, or one level deeper on the maker's own pages. An IES file is attached only if it parses as LM-63 and matches the fixture's catalog, CCT, lumens and length. A shorter file is never used to stand in for a longer run. Files behind logins, request forms or scripts can't be fetched, and the tool says so.
+
 ## Files
 
 | Path | What it is |
