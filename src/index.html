@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IES fixture library</title>
+<meta name="claude:search" content="A lighting designer's tool that turns pasted fixture schedules, cutsheet PDFs or photos into a per-project fixture list, using AI to read manufacturer, catalog number and type mark. Each fixture gets a standard IES file name and a link to the maker's photometry page; dropped .ies files are checked, renamed and analyzed with a polar candela plot, lumens, efficacy and beam angles. When a fixture is ambiguous it asks for the missing detail or offers options, and it flags IES files whose length doesn't match the schedule. Similar to an IES viewer or photometric file manager.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--p:#111c44;--p2:#16234f;--line:#26346a;--ink:#e8ecf8;--mut:#9ba7cb;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c;--blue:#3b4fd8;--ok:#6fdc9a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;line-height:1.1}
+h1{font-size:22px;font-weight:800}h2{font-size:17px;font-weight:800}h3{font-size:14px;font-weight:700;color:var(--mut)}
+a{color:var(--teal)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--p2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--teal)}button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--teal);color:#06122b;border-color:var(--teal);font-weight:600}
+button.sm{min-height:32px;padding:4px 10px;font-size:13px}
+button.danger{color:#ffb4a6}
+:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+input,select,textarea{background:#0a1230;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:16px;min-height:40px;width:100%}
+textarea{min-height:120px;resize:vertical;font-size:14px}
+label{font-size:13px;color:var(--mut);display:block}
+.num{font-variant-numeric:tabular-nums}
+pre,.scroll{overflow-x:auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 18px;border-bottom:1px solid var(--line);background:#081030}
+header .grow{flex:1}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wrap{max-width:1400px;margin:0 auto;padding:16px}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--p);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card+.card{margin-top:16px}
+.mut{color:var(--mut)}.small{font-size:13px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:12px;text-align:center;color:var(--mut);font-size:13px}
+.drop.on{border-color:var(--teal);color:var(--ink);background:#0f2350}
+.badge{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-ok{background:rgba(79,193,198,.18);color:var(--teal)}.b-need{background:rgba(247,228,99,.16);color:var(--yel)}.b-warn{background:rgba(232,69,44,.2);color:#ff9b88}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid #1c2858;vertical-align:top}
+tbody tr{cursor:pointer}tbody tr:hover{background:#142152}tbody tr.sel{background:#1a2a62}
+.tm{font-family:"Red Hat Display";font-weight:800;font-size:15px}
+.fn{font-size:12.5px;color:var(--mut);word-break:break-all}
+.bar{height:8px;border-radius:4px;background:#1c2858;overflow:hidden}.bar i{display:block;height:100%;background:var(--teal)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:var(--p2);border-radius:10px;padding:10px}
+.stat b{display:block;font:800 22px/1.1 "Red Hat Display";font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--mut)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:13.5px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.an{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:820px){.an{grid-template-columns:minmax(0,1fr)}}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.msg{font-size:13px;padding:8px 10px;border-radius:8px;background:var(--p2);margin-top:8px}
+.msg.err{background:rgba(232,69,44,.16);color:#ffc2b6}.msg.warn{background:rgba(247,228,99,.12);color:#f5eaa0}.msg.good{background:rgba(79,193,198,.14);color:#bff0f2}
+.comp{background:#0a1230;border:1px solid var(--line);border-radius:12px;padding:8px}
+.comp:focus-within,.comp.on{border-color:var(--teal)}
+.comp textarea{border:0;background:transparent;padding:6px;min-height:96px}
+.comp textarea:focus-visible{outline:none}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;padding:0 6px}.thumbs:empty{display:none}
+.thumb{position:relative;width:76px;height:76px;border-radius:8px;overflow:hidden;background:var(--p2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;text-align:center;color:var(--mut)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb button{position:absolute;top:2px;right:2px;min-height:0;width:24px;height:24px;padding:0;border-radius:50%;background:rgba(3,8,25,.8);font-size:14px;line-height:1}
+.compbar{border-top:1px solid #1c2858;margin-top:6px;padding-top:8px}
+.attach{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);color:var(--ink);cursor:pointer;font-size:14px}
+.attach:hover{border-color:var(--teal)}
+@media(max-width:600px){.hint{display:none}}
+.pend{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:var(--p2)}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.zbar{display:grid;grid-template-columns:70px minmax(0,1fr) 110px;gap:8px;align-items:center;font-size:13px}
+.zbar .bar{height:10px}
+details summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}
+.cdt td,.cdt th{padding:2px 6px;font-size:12px;text-align:right;white-space:nowrap;cursor:default}
+.dlg{position:fixed;inset:0;background:rgba(3,8,25,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.dlg.on{display:flex}.dlg .card{max-width:420px;width:100%}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>IES fixture library</h1>
+  <div class="row">
+    <select id="proj" aria-label="Project"></select>
+    <button class="sm" id="newProj">New project</button>
+    <button class="sm" id="renProj">Rename</button>
+  </div>
+  <div class="grow"></div>
+  <div class="row small"><span id="saveMode" class="mut">Connecting…</span></div>
+</header>
+
+<div class="wrap">
+  <div class="grid">
+    <div>
+      <section class="card">
+        <h2>Add fixtures</h2>
+        <p class="small mut" style="margin:4px 0 10px">Type or paste fixture info, paste a schedule screenshot with Ctrl+V, or drop a cutsheet. Then Find IES.</p>
+        <div class="comp" id="comp">
+          <textarea id="src" aria-label="Fixture info, text or pasted images" placeholder="Paste a schedule screenshot here (Ctrl+V), or type a fixture, e.g.&#10;A1 Lithonia LBL8 LP840 8' LED linear 8000 lm"></textarea>
+          <div id="srcFiles" class="thumbs"></div>
+          <div class="row compbar">
+            <label for="srcFile" class="attach" title="Add a photo or PDF">+ Photo or PDF</label>
+            <input type="file" id="srcFile" accept="image/*,.pdf,application/pdf" multiple hidden>
+            <span class="small mut hint">Enter to search · Shift+Enter for a new line</span>
+            <span style="flex:1"></span>
+            <button id="stop" class="sm" hidden>Stop</button>
+            <button class="pri" id="extract">Find IES</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px"><button class="sm" id="manual">Add a blank fixture</button></div>
+        <div id="extractMsg"></div>
+        <div id="pending"></div>
+      </section>
+
+      <section class="card">
+        <h2>Drop IES files</h2>
+        <p class="small mut" style="margin:4px 0 10px">Drop .ies files, or a maker's .zip of them. Each is checked and matched to a fixture by its catalog number, then renamed to your convention.</p>
+        <div class="drop" id="iesDrop">
+          <label for="iesFile" style="color:inherit;cursor:pointer">Drop or <u>choose</u> .ies / .zip</label>
+          <input type="file" id="iesFile" accept=".ies,.IES,.zip,application/zip" multiple hidden>
+        </div>
+        <div id="tray"></div>
+      </section>
+
+      <section class="card">
+        <h2>File naming</h2>
+        <label for="tpl" style="margin-top:6px">Pattern</label>
+        <input id="tpl" spellcheck="false" autocomplete="off">
+        <p class="small mut" style="margin:6px 0">Tokens: {type} {mfr} {cat} {desc} {cct} {lm} {proj} {num}</p>
+        <div class="row">
+          <label for="tplCase" style="flex:none">Case</label>
+          <select id="tplCase" style="width:auto"><option value="keep">As typed</option><option value="upper">UPPER</option><option value="lower">lower</option></select>
+          <label for="tplSep" style="flex:none">Spaces become</label>
+          <select id="tplSep" style="width:auto"><option value="-">-</option><option value="_">_</option><option value="">nothing</option></select>
+        </div>
+        <div class="msg" id="tplEx"></div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2 id="libTitle">Library</h2>
+          <div class="row">
+            <input id="q" placeholder="Filter" aria-label="Filter fixtures" style="width:160px">
+            <button class="sm" id="findAll">Find IES for all needed</button>
+            <button class="sm" id="expZip">Download IES package (.zip)</button>
+            <button class="sm" id="expCsv">Schedule .csv</button>
+            <button class="sm" id="copyList">Copy list</button>
+          </div>
+        </div>
+        <div id="prog" style="margin:10px 0 4px"></div>
+        <div id="libMsg"></div>
+        <div class="scroll"><table class="stack" id="lib"><thead><tr><th>Type</th><th>Fixture</th><th>Schedule</th><th>IES</th><th>File name</th></tr></thead><tbody></tbody></table></div>
+        <div id="libEmpty"></div>
+      </section>
+
+      <section class="card" id="detail"></section>
+    </div>
+  </div>
+</div>
+
+<div class="dlg" id="dlg"><div class="card"><h2 id="dlgT"></h2><p class="small mut" id="dlgP"></p><input id="dlgI" autocomplete="off"><div class="row" style="margin-top:12px;justify-content:flex-end"><button id="dlgNo">Cancel</button><button class="pri" id="dlgOk">OK</button></div></div></div>
+
+<script src="ies.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const href = (u) => /^https:\/\//i.test(String(u||'')) ? esc(u) : null;
+const uid8 = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const nf = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? '–' : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+const ft = (v) => (Math.round(v * 100) / 100) + ' ft';
+const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFW = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+const MAX_IES = 240000;
+
+const S = {
+  mode: 'loading', projects: new Map(), fixtures: new Map(),
+  settings: { tpl: '{type}_{mfr}_{cat}', tcase: 'keep', tsep: '-', active: null },
+  sel: null, oStat: {}, pending: [], tray: [], iesCache: new Map(), parsed: new Map(), loaded: false, busy: null,
+};
+let DB = null, BASE = null, sample = null, downloads = null;
+
+/* ---------- storage: Claude account (db) or this browser ---------- */
+const LS = 'ieslib.v1';
+function lsRead() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } }
+function lsWrite(o) { try { localStorage.setItem(LS, JSON.stringify(o)); return true; } catch { return false; } }
+const chains = new Map();
+function serial(key, fn) { const p = (chains.get(key) || Promise.resolve()).then(fn, fn); chains.set(key, p.catch(() => {})); return p; }
+
+const store = {
+  async put(kind, id, data) {
+    if (S.mode === 'db') {
+      const ref = BASE.collection(kind).doc(id);
+      (kind === 'projects' ? S.projects : S.fixtures).set(id, data);
+      return serial(kind + '/' + id, () => ref.set(data)).catch(e => showErr(e));
+    }
+    const o = lsRead(); o[kind] = o[kind] || {}; o[kind][id] = data; lsWrite(o);
+    (kind === 'projects' ? S.projects : S.fixtures).set(id, data); render();
+  },
+  async del(kind, id) {
+    if (S.mode === 'db') { (kind === 'projects' ? S.projects : S.fixtures).delete(id); return serial(kind + '/' + id, () => BASE.collection(kind).doc(id).delete()).catch(e => showErr(e)); }
+    const o = lsRead(); if (o[kind]) delete o[kind][id]; lsWrite(o);
+    (kind === 'projects' ? S.projects : kind === 'fixtures' ? S.fixtures : new Map()).delete(id); render();
+  },
+  async getIes(id) {
+    if (S.iesCache.has(id)) return S.iesCache.get(id);
+    let v = null;
+    if (S.mode === 'db') { const s = await BASE.collection('ies').doc(id).get(); v = s.exists ? s.data() : null; }
+    else { v = (lsRead().ies || {})[id] || null; }
+    if (v) S.iesCache.set(id, v);
+    return v;
+  },
+  async putIes(id, v) {
+    S.iesCache.set(id, v);
+    if (S.mode === 'db') return serial('ies/' + id, () => BASE.collection('ies').doc(id).set(v));
+    const o = lsRead(); o.ies = o.ies || {}; o.ies[id] = v; if (!lsWrite(o)) throw { message: 'This browser is out of storage space for IES files.' };
+  },
+  async delIes(id) {
+    S.iesCache.delete(id); S.parsed.delete(id);
+    if (S.mode === 'db') return serial('ies/' + id, () => BASE.collection('ies').doc(id).delete()).catch(() => {});
+    const o = lsRead(); if (o.ies) delete o.ies[id]; lsWrite(o);
+  },
+  async settings(patch) {
+    Object.assign(S.settings, patch);
+    if (S.mode === 'db') return serial('settings', () => BASE.set({ ...S.settings })).catch(e => showErr(e));
+    const o = lsRead(); o.settings = { ...S.settings }; lsWrite(o);
+  },
+};
+
+function showErr(e) { $('libMsg').innerHTML = '<div class="msg err">' + esc(e?.message || e?.code || 'Something went wrong while saving.') + '</div>'; }
+
+async function initStore() {
+  let db = null, user = null, uid = null;
+  if (self.claude?.use) {
+    try { [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); uid = user ? await user.id() : null; } catch { db = null; }
+  }
+  if (db && uid) {
+    DB = db; BASE = db.doc('data/users/' + uid + '/settings'); S.mode = 'db';
+    $('saveMode').textContent = 'Loading your library…';
+    const timer = setTimeout(() => { if (!S.loaded) $('saveMode').textContent = 'Your saved library can’t be reached yet. Showing what has loaded.'; }, 10000);
+    let gotP = false, gotF = false;
+    const done = () => { if (gotP && gotF && !S.loaded) { S.loaded = true; clearTimeout(timer); $('saveMode').textContent = 'Saved to your Claude account (private to you)'; render(); } };
+    BASE.onSnapshot(s => { if (s.exists) { const d = s.data(); S.settings = { ...S.settings, ...d }; syncTplInputs(); render(); } }, () => {});
+    BASE.collection('projects').onSnapshot(s => { S.projects = new Map(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) gotP = true; done(); render(); },
+      e => { clearTimeout(timer); $('saveMode').textContent = 'Saving is unavailable right now (' + e.code + ').'; });
+    BASE.collection('fixtures').onSnapshot(s => { S.fixtures = new Map(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) gotF = true; done(); render(); },
+      () => {});
+  } else {
+    S.mode = 'local';
+    const o = lsRead();
+    S.projects = new Map(Object.entries(o.projects || {}));
+    S.fixtures = new Map(Object.entries(o.fixtures || {}));
+    S.settings = { ...S.settings, ...(o.settings || {}) };
+    S.loaded = true;
+    $('saveMode').textContent = 'Saved in this browser only';
+    syncTplInputs(); render();
+  }
+}
+
+/* ---------- projects ---------- */
+function activeId() {
+  const a = S.settings.active;
+  if (a && S.projects.has(a)) return a;
+  const first = [...S.projects.entries()].sort((x, y) => (y[1].created || 0) - (x[1].created || 0))[0];
+  return first ? first[0] : null;
+}
+function ask(title, text, val) {
+  return new Promise(res => {
+    $('dlgT').textContent = title; $('dlgP').textContent = text; $('dlgI').value = val || ''; $('dlg').classList.add('on'); $('dlgI').focus();
+    const end = (v) => { $('dlg').classList.remove('on'); $('dlgOk').onclick = $('dlgNo').onclick = $('dlgI').onkeydown = null; res(v); };
+    $('dlgOk').onclick = () => end($('dlgI').value.trim());
+    $('dlgNo').onclick = () => end(null);
+    $('dlgI').onkeydown = (e) => { if (e.key === 'Enter') end($('dlgI').value.trim()); if (e.key === 'Escape') end(null); };
+  });
+}
+async function newProject(name) {
+  const id = 'p' + uid8();
+  await store.put('projects', id, { name: name || 'Project 1', num: '', created: Date.now() });
+  await store.settings({ active: id });
+  return id;
+}
+async function ensureProject() { return activeId() || newProject('Project 1'); }
+$('newProj').onclick = async () => { const n = await ask('New project', 'Name it the way you file it, for example “KCI Terminal B – 24-0318”.', ''); if (n) { await newProject(n); S.sel = null; render(); } };
+$('renProj').onclick = async () => { const id = activeId(); if (!id) return; const p = S.projects.get(id); const n = await ask('Rename project', 'New name for this project.', p.name); if (n) await store.put('projects', id, { ...p, name: n }); };
+$('proj').onchange = async (e) => { S.sel = null; await store.settings({ active: e.target.value }); render(); };
+
+/* ---------- file naming ---------- */
+function syncTplInputs() {
+  if (document.activeElement !== $('tpl')) $('tpl').value = S.settings.tpl;
+  $('tplCase').value = S.settings.tcase; $('tplSep').value = S.settings.tsep;
+}
+let tplT;
+$('tpl').oninput = () => { S.settings.tpl = $('tpl').value; render(); clearTimeout(tplT); tplT = setTimeout(() => store.settings({ tpl: $('tpl').value }), 700); };
+$('tplCase').onchange = () => { store.settings({ tcase: $('tplCase').value }); render(); };
+$('tplSep').onchange = () => { store.settings({ tsep: $('tplSep').value }); render(); };
+
+function baseName(fx, proj) {
+  const sep = S.settings.tsep;
+  const clean = (v) => String(v || '').replace(/\.ies$/i, '').replace(/[\\/:*?"<>|#%]+/g, '').trim().replace(/\s+/g, sep);
+  const tok = { type: fx.type, mfr: fx.mfr, cat: fx.cat, desc: fx.desc, cct: fx.cct, lm: fx.lumens ? Math.round(fx.lumens) + 'lm' : '', proj: proj?.name, num: proj?.num };
+  let s = (S.settings.tpl || '{type}_{mfr}_{cat}').replace(/\{(\w+)\}/g, (m, k) => k in tok ? clean(tok[k]) : m);
+  s = s.replace(/([_\-. ])\1+/g, '$1').replace(/^[_\-. ]+|[_\-. ]+$/g, '').replace(/[_\-.]+(?=[_\-.])/g, '');
+  if (S.settings.tcase === 'upper') s = s.toUpperCase(); else if (S.settings.tcase === 'lower') s = s.toLowerCase();
+  return (s || 'fixture').slice(0, 120);
+}
+function namesFor(pid) {
+  const proj = S.projects.get(pid), out = new Map(), used = new Map();
+  for (const fx of fixturesOf(pid)) {
+    let b = baseName(fx, proj), k = b.toLowerCase();
+    const n = (used.get(k) || 0) + 1; used.set(k, n);
+    out.set(fx.id, (n > 1 ? b + '-' + n : b) + '.ies');
+  }
+  return out;
+}
+
+/* ---------- fixtures ---------- */
+function fixturesOf(pid) {
+  return [...S.fixtures.entries()].filter(([, f]) => f.pid === pid).map(([id, f]) => ({ ...f, id }))
+    .sort((a, b) => (!a.type - !b.type) || String(a.type || '').localeCompare(String(b.type || ''), undefined, { numeric: true, sensitivity: 'base' }) || (a.created || 0) - (b.created || 0));
+}
+const FIELDS = ['type', 'mfr', 'cat', 'desc', 'size', 'lenFt', 'lamp', 'lumens', 'watts', 'cct', 'volts', 'mount', 'notes'];
+async function addFixture(d, src) {
+  const pid = await ensureProject();
+  const id = 'f' + uid8();
+  const fx = { pid, created: Date.now(), src: src || 'manual' };
+  for (const k of FIELDS) fx[k] = d[k] ?? (k === 'lumens' || k === 'watts' || k === 'lenFt' ? null : '');
+  if (needsInfo(d.open)) fx.open = d.open;
+  await store.put('fixtures', id, fx);
+  return id;
+}
+async function saveFixture(id, patch) {
+  const cur = S.fixtures.get(id); if (!cur) return;
+  await store.put('fixtures', id, { ...cur, ...patch });
+}
+
+/* ---------- AI extraction ---------- */
+let files = [], ctl = null, pasteN = 0, lastSrc = null;
+const okFile = (f) => /^image\//.test(f.type) || /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+function addFiles(list) {
+  for (const f of list) if (okFile(f)) { const g = f.name && !/^image\.\w+$/i.test(f.name) ? f : new File([f], 'Pasted image ' + (++pasteN) + '.' + ((f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), { type: f.type }); files.push(g); }
+  drawFiles();
+}
+function drawFiles() {
+  document.querySelectorAll('.thumb img').forEach(i => URL.revokeObjectURL(i.src));
+  $('srcFiles').innerHTML = files.map((f, i) => '<div class="thumb" title="' + esc(f.name) + '">' + (/^image\//.test(f.type) ? '<img alt="">' : '<span>PDF<br>' + esc(f.name.slice(0, 18)) + '</span>') + '<button data-rm="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button></div>').join('');
+  $('srcFiles').querySelectorAll('.thumb img').forEach((im, k) => { const imgs = files.filter(f => /^image\//.test(f.type)); im.src = URL.createObjectURL(imgs[k]); });
+}
+$('srcFiles').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; files.splice(+b.dataset.rm, 1); drawFiles(); };
+function clipFiles(e) { const out = []; for (const it of e.clipboardData?.items || []) if (it.kind === 'file') { const f = it.getAsFile(); if (f && okFile(f)) out.push(f); } return out; }
+$('src').addEventListener('paste', (e) => { const fl = clipFiles(e); if (fl.length) { e.preventDefault(); addFiles(fl); } });
+document.addEventListener('paste', (e) => {
+  if (e.target === $('src') || e.defaultPrevented) return;
+  const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  const fl = clipFiles(e); if (fl.length) { e.preventDefault(); addFiles(fl); $('src').focus(); }
+});
+$('src').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); if (!$('extract').disabled) $('extract').click(); }
+});
+$('srcFile').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
+dropZone($('comp'), (fl) => addFiles(fl));
+
+function dropZone(el, cb) {
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('on'); });
+  el.addEventListener('dragleave', () => el.classList.remove('on'));
+  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('on'); if (e.dataTransfer.files.length) cb(e.dataTransfer.files); });
+}
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load a helper library.')); document.head.append(s); });
+}
+async function pdfLib() {
+  if (!self.pdfjsLib) { await loadScript(PDFW); await loadScript(PDFJS); }
+  self.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFW;
+  return self.pdfjsLib;
+}
+async function readPdf(file, maxImgs) {
+  const lib = await pdfLib();
+  const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  let text = ''; const imgs = [];
+  const n = Math.min(pdf.numPages, 4);
+  for (let i = 1; i <= n; i++) {
+    const pg = await pdf.getPage(i);
+    const tc = await pg.getTextContent();
+    let line = '', lastY = null;
+    for (const it of tc.items) { const y = Math.round(it.transform[5]); if (lastY !== null && Math.abs(y - lastY) > 2) { text += line.trim() + '\n'; line = ''; } line += it.str + ' '; lastY = y; }
+    text += line.trim() + '\n\n';
+    if (imgs.length < maxImgs && i <= 2) {
+      const vp0 = pg.getViewport({ scale: 1 }); const scale = Math.min(2.5, 1600 / vp0.width);
+      const vp = pg.getViewport({ scale }); const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: cx, viewport: vp }).promise;
+      imgs.push(await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86)));
+    }
+  }
+  return { text, imgs };
+}
+
+const EXTRACT = `You read lighting fixture information for an electrical designer who builds IES photometric libraries for lighting calculations. Accuracy matters more than completeness: a wrong catalog number or a wrong fixture length ruins a calculation.
+
+The material is a lighting fixture schedule (pasted text, or a screenshot or photo of one), specification text, a manufacturer cutsheet, or a photo of a label.
+
+Rules:
+1. If it is a schedule table, return one entry for EVERY row, top to bottom, including rows that are partly blank. Count the rows first and put that count in "rows_seen". Do not merge rows.
+2. Copy catalog / ordering numbers character for character as written. Never complete, correct or invent any part of a catalog number. If only a product family is given, or an ordering code still has options left open, set "catalog_is_partial": true and keep "catalog" exactly as written.
+3. When the material does not pin down one exact orderable configuration, list in "missing" only the things that change which IES file applies, using these words: "catalog number", "manufacturer", "lumen package", "CCT", "optic / distribution", "length / size". Then ask ONE short, plain question in "question" that would settle the most important gap. If nothing is missing, use [] and null.
+4. If the material itself shows 2 to 4 plausible complete catalog configurations (for example an ordering table on a cutsheet, or schedule notes listing options), put them in "candidates" with a short reason each. Use only options shown in the material; never make them up. Otherwise use [].
+5. "length_ft": the nominal length in feet of a linear fixture (4' or 4 ft -> 4, 8'-0" -> 8, 1200 mm -> 3.94). Read it from a size column, the description, or a catalog length field the material defines. Null if not shown or not linear. Never treat two 4 ft units as one 8 ft fixture or the reverse. If the schedule says something like "8 ft (2 x 4 ft)", "tandem" or "continuous row", copy that wording into "size" and explain in "notes".
+6. "size": the size as written (2x4, 6" aperture, 8'-0" continuous). Null if not shown.
+7. "type" is the schedule type mark (A, A1, F2 ...). Null if none.
+8. "lumens" = delivered luminaire lumens (number). "watts" = input watts (number). Null when not stated.
+9. "confidence": "high" when the catalog number is complete and clearly legible, "medium" when something was hard to read or is ambiguous, "low" when key fields are missing.
+
+Reply with only JSON:
+{"rows_seen":1,"fixtures":[{"type":"A1","manufacturer":"Lithonia Lighting","catalog":"LBL4 LP840","catalog_is_partial":false,"description":"4 ft LED linear","size":"4'","length_ft":4,"lamp":"LED","lumens":4000,"watts":31,"cct":"4000K","voltage":"120-277V","mounting":"Surface","missing":[],"question":null,"candidates":[],"confidence":"high","notes":null}]}`;
+
+const REFINE = `You help an electrical designer pin down one luminaire for an IES photometric library used in lighting calculations.
+Below is the fixture as read so far (JSON), the open question, and the designer's answer. Update the fixture using the designer's answers, the data already there, and the original input when it is given.
+- If the designer picked or typed a catalog number, use it exactly as they wrote it. Never invent catalog characters they did not give.
+- If the answer settles the length, set "length_ft" (feet). Never treat two 4 ft units as one 8 ft fixture.
+- If something that changes which IES file applies is still unknown, keep it in "missing" and ask the next single question; otherwise set "missing" to [] and "question" to null.
+Reply with only JSON for this one fixture, in this shape:
+{"type":"A1","manufacturer":"...","catalog":"...","catalog_is_partial":false,"description":"...","size":null,"length_ft":null,"lamp":null,"lumens":null,"watts":null,"cct":null,"voltage":null,"mounting":null,"missing":[],"question":null,"candidates":[],"confidence":"high","notes":null}`;
+
+const numv = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : null; };
+function lenFrom(...txt) {
+  for (const t of txt) {
+    const s = String(t || '');
+    let m = s.match(/(\d+(?:\.\d+)?)\s*(?:ft\b|feet|foot|'|’|-?ft\b)/i); if (m) { const v = +m[1]; if (v >= 1 && v <= 40) return v; }
+    m = s.match(/(\d{3,4})\s*mm\b/i); if (m) { const v = +m[1] / 304.8; if (v >= 1 && v <= 40) return Math.round(v * 100) / 100; }
+  }
+  return null;
+}
+function toItem(x, keep) {
+  const missing = Array.isArray(x.missing) ? x.missing.map(String).filter(Boolean).slice(0, 8) : [];
+  const cands = Array.isArray(x.candidates) ? x.candidates.map(c => typeof c === 'string' ? { cat: c, why: '' } : { cat: String(c?.catalog || c?.cat || ''), why: String(c?.reason || c?.why || '') }).filter(c => c.cat).slice(0, 4) : [];
+  const it = {
+    ...(keep || {}), type: x.type || '', mfr: x.manufacturer || '', cat: x.catalog || '', desc: x.description || '', size: x.size || '', lamp: x.lamp || '',
+    lumens: numv(x.lumens), watts: numv(x.watts), cct: x.cct || '', volts: x.voltage || '', mount: x.mounting || '', notes: x.notes || '',
+  };
+  it.lenFt = numv(x.length_ft) ?? lenFrom(it.size, it.desc);
+  it.open = { missing, q: x.question || '', cands, partial: !!x.catalog_is_partial, conf: ['high', 'medium', 'low'].includes(x.confidence) ? x.confidence : '' };
+  if (!it.cat && !missing.some(m => /catalog/i.test(m))) it.open.missing.unshift('catalog number');
+  return it;
+}
+const needsInfo = (o) => !!o && (o.partial || (o.missing && o.missing.length) || !!o.q);
+
+/* Large screenshots are cut into overlapping strips so small schedule text stays legible after the AI downsizes each image. */
+async function tileImage(file, maxTiles) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch { return [file]; }
+  const W0 = bmp.width, H0 = bmp.height;
+  if (W0 * H0 <= 1.6e6 || maxTiles < 2) return [file];
+  const sc = Math.min(1, 2400 / W0), W = Math.round(W0 * sc), H = Math.round(H0 * sc);
+  const cut = (sx, sy, sw, sh, dw, dh) => { const c = document.createElement('canvas'); c.width = dw; c.height = dh; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, dw, dh); x.drawImage(bmp, sx, sy, sw, sh, 0, 0, dw, dh); return new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); };
+  const out = [file];
+  let stripH = Math.max(260, Math.floor(1.15e6 / W));
+  let n = Math.ceil(H / (stripH * 0.88));
+  if (n > maxTiles - 1) { n = maxTiles - 1; stripH = Math.ceil(H / (n * 0.88)); }
+  if (n < 2) return [file];
+  const step = (H - stripH) / (n - 1);
+  for (let k = 0; k < n; k++) { const y = Math.round(k * step); out.push(await cut(0, y / sc, W0, stripH / sc, W, Math.min(stripH, H - y))); }
+  return out;
+}
+
+$('extract').onclick = async () => {
+  const text = $('src').value.trim();
+  if (!text && !files.length) { $('extractMsg').innerHTML = '<div class="msg warn">Paste some schedule or spec text, or add a cutsheet or photo first.</div>'; return; }
+  sample = sample || await (self.claude?.use ? claude.use('sample') : null);
+  if (!sample) { $('extractMsg').innerHTML = '<div class="msg err">AI reading isn’t available in this view. You can still add fixtures with “Add blank row”.</div>'; return; }
+  const lim = await sample.limits().catch(() => null);
+  const maxImgs = lim?.images ? lim.images.maxCount : 0;
+  $('extract').disabled = true; $('stop').hidden = false;
+  const say = (t) => $('extractMsg').innerHTML = '<div class="msg">' + esc(t) + '</div>';
+  try {
+    let pdfText = '', imgs = [], tiled = false;
+    const photos = files.filter(f => /^image\//.test(f.type));
+    if (photos.length && !maxImgs) throw { code: 'images_unavailable' };
+    for (const f of files) {
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+        say('Reading ' + f.name + '…');
+        const r = await readPdf(f, Math.max(0, maxImgs - imgs.length));
+        pdfText += '\n--- ' + f.name + ' ---\n' + r.text; imgs.push(...r.imgs);
+      }
+    }
+    for (const f of photos) {
+      const room = maxImgs - imgs.length; if (room <= 0) break;
+      const parts = photos.length === 1 ? await tileImage(f, Math.min(room, 6)) : [f];
+      if (parts.length > 1) tiled = true;
+      imgs.push(...parts);
+    }
+    let prompt = EXTRACT;
+    if (text) prompt += '\n\nPASTED TEXT:\n' + text.slice(0, 60000);
+    if (pdfText.trim()) prompt += '\n\nTEXT TAKEN FROM PDF CUTSHEET(S):\n' + pdfText.slice(0, 80000);
+    if (imgs.length) prompt += '\n\n' + imgs.length + ' image(s) are attached: cutsheet pages or photos/screenshots of a spec, label or schedule. Read them carefully.' +
+      (tiled ? ' Image 1 is the whole screenshot; images 2 to ' + imgs.length + ' are zoomed horizontal strips of it, top to bottom, that overlap slightly. Use the strips to read small text, and do not count a row twice when it appears in two strips.' : '');
+    say('AI is reading' + (imgs.length ? ' ' + imgs.length + ' image(s)' : '') + '… this usually takes 20–90 seconds.');
+    ctl = new AbortController();
+    const opts = { signal: ctl.signal, modelTier: imgs.length ? 'complex' : 'default' }; if (imgs.length) opts.images = imgs;
+    const out = await sample.json(prompt, opts);
+    const list = Array.isArray(out?.fixtures) ? out.fixtures : Array.isArray(out) ? out : [];
+    const bid = uid8(); lastSrc = { id: bid, text: [text, pdfText].filter(Boolean).join('\n\n'), imgs: imgs.slice() };
+    const items = list.map(x => toItem(x, { pk: uid8(), bid }));
+    const rows = numv(out?.rows_seen);
+    const clear = items.filter(p => !needsInfo(p.open) && p.open?.conf !== 'low' && p.open?.conf !== 'medium' && !dupOf(p));
+    const hold = items.filter(p => !clear.includes(p));
+    S.pending = hold.concat(S.pending.filter(p => !items.includes(p)));
+    const added = [];
+    for (const p of clear) added.push(await addFixture(p, 'ai'));
+    if (added.length) { if (added.length === 1) S.sel = added[0]; queueFind(added); }
+    let m = items.length ? 'Read ' + items.length + ' fixture' + (items.length > 1 ? 's' : '') + (rows && rows !== items.length ? ' from ' + rows + ' rows' : '') + '. ' : '';
+    if (rows && rows > items.length) m += 'Some rows didn’t come back as fixtures, so compare against the schedule. ';
+    if (added.length) m += added.length + ' added to the library, and I’m searching for their IES pages. ';
+    if (hold.length) m += hold.length === 1 ? '1 needs a quick check below before it’s added.' : hold.length + ' need a quick check below before they’re added.';
+    $('extractMsg').innerHTML = items.length ? '<div class="msg ' + (hold.length ? 'warn' : 'good') + '">' + esc(m) + '</div>' : '<div class="msg warn">No fixtures were found in that material.</div>';
+    if (items.length) { $('src').value = ''; files = []; drawFiles(); }
+    renderPending(); render();
+  } catch (e) {
+    const m = { cancelled: 'Stopped.', not_granted: 'AI reading needs your OK; it was declined for this view.', rate_limited: 'Too many AI requests right now. Try again in a minute.', images_unavailable: 'Images can’t be sent to AI in this view. Paste the text instead.', image_rejected: 'That image couldn’t be read. Try a smaller JPG or PNG.', invalid_json: 'The AI answer couldn’t be read. Try again.', prompt_too_large: 'That’s too much text at once. Split it into smaller pieces.' };
+    $('extractMsg').innerHTML = '<div class="msg ' + (e?.code === 'cancelled' ? '' : 'err') + '">' + esc(m[e?.code] || e?.message || 'AI reading failed. Try again.') + '</div>';
+  } finally { $('extract').disabled = false; $('stop').hidden = true; ctl = null; }
+};
+$('stop').onclick = () => ctl?.abort();
+$('manual').onclick = async () => { const id = await addFixture({}, 'manual'); S.sel = id; render(); $('detail').scrollIntoView({ behavior: 'smooth' }); };
+
+function dupOf(p) {
+  const pid = activeId(); if (!pid || !p.cat) return null;
+  return fixturesOf(pid).find(f => norm(f.cat) && norm(f.cat) === norm(p.cat) && (!p.type || !f.type || norm(f.type) === norm(p.type)));
+}
+
+/* Open questions: shared by the review list and the fixture panel. scope is "p:<pk>" or "f:<id>". */
+function openBlock(o, scope) {
+  if (!needsInfo(o)) return '';
+  const sc = esc(scope), st = S.oStat[scope] || {};
+  const it = scopeGet(scope)?.item || {};
+  const ph = (o.missing || []).some(m => /catalog|manufacturer/i.test(m)) ? 'e.g. Lithonia CPX 2X4 4000LM 40K' : (o.missing || []).some(m => /length/i.test(m)) ? 'e.g. 8 ft' : 'e.g. 4000K, 5000 lm, wide optic';
+  return '<div class="msg warn" style="margin-top:8px">' +
+    (o.partial ? '<div><b>Catalog number is incomplete</b>, so no single IES file fits yet.</div>' : '') +
+    (o.missing?.length ? '<div>Missing: ' + esc(o.missing.join(', ')) + '</div>' : '') +
+    (o.q ? '<div style="margin-top:4px"><b>' + esc(o.q) + '</b></div>' : '') +
+    (o.cands?.length ? '<div style="margin-top:6px">Options shown in the material:</div>' + o.cands.map((c, i) => '<div class="row" style="margin-top:4px"><button class="sm" data-oa="cand" data-sc="' + sc + '" data-i="' + i + '">Use</button><span><b>' + esc(c.cat) + '</b>' + (c.why ? ' <span class="mut">' + esc(c.why) + '</span>' : '') + '</span></div>').join('') : '') +
+    (it.answers?.length ? '<div class="small mut" style="margin-top:4px">You said: ' + esc(it.answers.join(' · ')) + '</div>' : '') +
+    '<form class="row oform" data-sc="' + sc + '" style="margin-top:8px"><input name="a" data-oin="' + sc + '" autocomplete="off" aria-label="Your answer" placeholder="' + esc(ph) + '" value="' + esc(st.draft || '') + '" style="flex:1;min-width:160px"' + (st.busy ? ' disabled' : '') + '><button type="submit" class="sm pri"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Updating…' : 'Send answer') + '</button><button type="button" class="sm" data-oa="ok" data-sc="' + sc + '">It’s fine as is</button></form>' +
+    (st.msg ? '<div class="small" style="margin-top:6px;color:' + (st.err ? '#ffc2b6' : 'var(--ink)') + '">' + esc(st.msg) + '</div>' : '') + '</div>';
+}
+function scopeGet(sc) {
+  if (sc.startsWith('p:')) { const p = S.pending.find(x => x.pk === sc.slice(2)); return p && { item: p, save: async (n) => { Object.assign(p, n); renderPending(); } }; }
+  const id = sc.slice(2), f = S.fixtures.get(id); return f && { item: { ...f, id }, save: (n) => saveFixture(id, n) };
+}
+function asJson(it) { return { type: it.type, manufacturer: it.mfr, catalog: it.cat, catalog_is_partial: !!it.open?.partial, description: it.desc, size: it.size, length_ft: it.lenFt, lamp: it.lamp, lumens: it.lumens, watts: it.watts, cct: it.cct, voltage: it.volts, mounting: it.mount, missing: it.open?.missing || [], candidates: (it.open?.cands || []).map(c => ({ catalog: c.cat, reason: c.why })), notes: it.notes }; }
+function rerender(sc) { if (sc.startsWith('p:')) renderPending(); else render(); }
+// After a fixture is settled: a pending one joins the library and its IES search starts.
+async function settled(sc, g) {
+  if (sc.startsWith('p:')) {
+    const p = g.item; S.pending = S.pending.filter(x => x !== p);
+    const id = await addFixture(p, 'ai'); S.sel = id; delete S.oStat[sc];
+    $('extractMsg').innerHTML = '<div class="msg good">' + esc((p.type ? p.type + ' ' : '') + (p.cat || p.mfr || 'Fixture')) + ' is settled and added to the library. Searching for its IES page.</div>';
+    renderPending(); render(); queueFind([id]);
+  } else { delete S.oStat[sc]; render(); queueFind([sc.slice(2)]); }
+}
+async function answer(sc) {
+  const g = scopeGet(sc); if (!g) return;
+  const st = S.oStat[sc] = S.oStat[sc] || {};
+  const ans = String(st.draft || '').trim();
+  if (!ans) { st.msg = 'Type your answer first.'; st.err = 1; rerender(sc); return; }
+  sample = sample || await (self.claude?.use ? claude.use('sample') : null);
+  if (!sample) { st.msg = 'AI isn’t available in this view, so type the details straight into the fixture’s fields instead.'; st.err = 1; rerender(sc); return; }
+  const o = g.item.open || {};
+  const answers = [...(g.item.answers || []), ans];
+  st.busy = 1; st.err = 0; st.msg = 'Updating with your answer… about 10–30 seconds.'; rerender(sc);
+  const src = g.item.bid && lastSrc?.id === g.item.bid ? lastSrc : null;
+  let prompt = REFINE + '\n\nFIXTURE AS READ SO FAR:\n' + JSON.stringify(asJson(g.item)) +
+    '\n\nQUESTION ASKED: ' + (o.q || 'Missing: ' + (o.missing || []).join(', ')) +
+    '\n\nDESIGNER’S ANSWERS (newest last):\n' + answers.map((a, i) => (i + 1) + '. ' + a).join('\n');
+  if (src?.text) prompt += '\n\nORIGINAL INPUT THE FIXTURE WAS READ FROM:\n' + src.text.slice(0, 30000);
+  const opts = { modelTier: 'default', cache: false };
+  if (src?.imgs?.length) { opts.images = src.imgs; prompt += '\n\nThe attached image(s) are the original material. Use them only to read details about this one fixture (type ' + (g.item.type || 'unknown') + ').'; }
+  try {
+    let x = await sample.json(prompt, opts);
+    if (x && Array.isArray(x.fixtures)) x = x.fixtures[0];
+    if (Array.isArray(x)) x = x[0];
+    if (!x || typeof x !== 'object') throw { code: 'invalid_json' };
+    const n = toItem(x);
+    for (const k of ['type', 'mfr', 'cat', 'desc', 'size', 'lamp', 'cct', 'volts', 'mount']) if (!n[k] && g.item[k]) n[k] = g.item[k];
+    for (const k of ['lumens', 'watts', 'lenFt']) if (n[k] == null && g.item[k] != null) n[k] = g.item[k];
+    if (!n.notes) n.notes = g.item.notes || '';
+    if (n.cat && n.open.missing) { n.open.missing = n.open.missing.filter(m => !(/catalog/i.test(m) && !n.open.partial)); }
+    const keep = sc.startsWith('p:') ? { pk: g.item.pk, bid: g.item.bid } : {};
+    S.oStat[sc] = { draft: '' };
+    await g.save({ ...keep, ...n, answers });
+    if (!needsInfo(n.open)) { await settled(sc, scopeGet(sc) || g); return; }
+    S.oStat[sc].msg = 'Thanks, that helped. One more thing is needed, shown above.';
+    rerender(sc);
+  } catch (e) {
+    const m = { rate_limited: 'Too many AI requests right now. Try again in a minute.', not_granted: 'AI was declined for this view.', invalid_json: 'The AI answer couldn’t be read. Send it again.', refused: 'The AI couldn’t use that answer. Try wording it differently.' };
+    S.oStat[sc] = { draft: ans, err: 1, msg: m[e?.code] || 'That didn’t go through (' + (e?.code || e?.message || 'error') + '). Send it again.' };
+    rerender(sc);
+  }
+}
+document.addEventListener('submit', (e) => { const f = e.target.closest('.oform'); if (!f) return; e.preventDefault(); answer(f.dataset.sc); });
+document.addEventListener('input', (e) => { const i = e.target.closest('[data-oin]'); if (!i) return; const sc = i.dataset.oin; (S.oStat[sc] = S.oStat[sc] || {}).draft = i.value; });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-oa]'); if (!b) return;
+  const sc = b.dataset.sc, g = scopeGet(sc); if (!g) return;
+  const o = { ...(g.item.open || {}) };
+  if (b.dataset.oa === 'cand') {
+    const c = o.cands[+b.dataset.i];
+    const missing = (o.missing || []).filter(m => !/catalog/i.test(m));
+    const open = { ...o, partial: false, cands: [], missing, q: missing.length ? o.q : '' };
+    await g.save({ cat: c.cat, lenFt: g.item.lenFt ?? lenFrom(c.cat, c.why), open });
+    if (!needsInfo(open)) await settled(sc, scopeGet(sc) || g); else rerender(sc);
+  } else if (b.dataset.oa === 'ok') {
+    const open = { ...o, missing: [], q: '', partial: false, cands: [], ok: true };
+    await g.save({ open });
+    if (sc.startsWith('p:')) await settled(sc, scopeGet(sc) || g); else render();
+  }
+});
+
+function renderPending() {
+  const el = $('pending');
+  if (!S.pending.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="row" style="margin-top:10px"><button class="pri sm" data-a="all">Add all ' + S.pending.length + '</button><button class="sm" data-a="clear">Discard</button></div>' +
+    S.pending.map(p => {
+      const d = dupOf(p), o = p.open || {};
+      return '<div class="pend" data-pk="' + esc(p.pk) + '"><div class="row" style="justify-content:space-between"><span><span class="tm">' + esc(p.type || '—') + '</span> ' + esc(p.mfr || 'Unknown maker') +
+        (o.conf && o.conf !== 'high' ? ' <span class="badge b-need">' + esc(o.conf) + ' confidence</span>' : '') + '</span>' +
+        '<span class="row"><button class="sm" data-a="add">Add</button><button class="sm" data-a="skip">Skip</button></span></div>' +
+        '<div class="small" style="margin-top:4px"><b>' + esc(p.cat || 'No catalog number') + '</b></div>' +
+        '<div class="small mut">' + esc([p.desc, p.lenFt ? ft(p.lenFt) + ' long' : p.size, p.lumens ? nf(p.lumens) + ' lm' : '', p.watts ? nf(p.watts, 1) + ' W' : '', p.cct, p.volts, p.mount].filter(Boolean).join(' · ')) + '</div>' +
+        (p.notes ? '<div class="small" style="color:var(--yel)">' + esc(p.notes) + '</div>' : '') +
+        openBlock(o, 'p:' + p.pk) +
+        (d ? '<div class="small" style="color:#ff9b88">Already in this project as type ' + esc(d.type || '—') + '.</div>' : '') + '</div>';
+    }).join('');
+}
+$('pending').onclick = async (e) => {
+  const a = e.target.closest('button')?.dataset.a; if (!a) return;
+  if (a === 'clear') { S.pending = []; renderPending(); return; }
+  if (a === 'all') { const list = S.pending; S.pending = []; renderPending(); const ids = []; for (const p of list) ids.push(await addFixture(p, 'ai')); queueFind(ids.filter(id => { const f = S.fixtures.get(id); return f && (f.cat || f.mfr); })); return; }
+  const pk = e.target.closest('.pend').dataset.pk; const p = S.pending.find(x => x.pk === pk);
+  S.pending = S.pending.filter(x => x.pk !== pk); renderPending();
+  if (a === 'add') { const id = await addFixture(p, 'ai'); S.sel = id; render(); if (p.cat || p.mfr) queueFind([id]); }
+};
+
+/* ---------- IES intake ---------- */
+let JSZipP = null;
+async function zipLib() { if (!self.JSZip) { JSZipP = JSZipP || loadScript(JSZIP); await JSZipP; } return self.JSZip; }
+async function readTextFile(f) { const buf = await f.arrayBuffer(); try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); } }
+async function expandFiles(list) {
+  const out = [];
+  for (const f of list) {
+    if (/\.zip$/i.test(f.name)) {
+      const Z = await zipLib(); const z = await Z.loadAsync(await f.arrayBuffer());
+      for (const e of Object.values(z.files)) if (!e.dir && /\.ies$/i.test(e.name) && !/__MACOSX/.test(e.name)) {
+        const bytes = await e.async('uint8array');
+        let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { t = new TextDecoder('windows-1252').decode(bytes); }
+        out.push({ name: e.name.split('/').pop(), text: t, from: f.name });
+      }
+    } else out.push({ name: f.name, text: await readTextFile(f) });
+  }
+  return out;
+}
+function matchScore(fx, f) {
+  const a = norm(fx.cat), b = norm(f.keywords.LUMCAT), fn = norm(f._name);
+  let s = 0;
+  if (a && b) {
+    if (a === b) s = 100;
+    else if (a.includes(b) || b.includes(a)) s = 80 * Math.min(a.length, b.length) / Math.max(a.length, b.length) + 15;
+    else { let k = 0; while (k < a.length && a[k] === b[k]) k++; if (k >= 5) s = 30 + 40 * k / Math.max(a.length, b.length); }
+  }
+  if (a && fn && a.length >= 5 && fn.includes(a)) s = Math.max(s, 70);
+  const m1 = norm(fx.mfr), m2 = norm(f.keywords.MANUFAC);
+  if (m1 && m2 && (m1.includes(m2.slice(0, 5)) || m2.includes(m1.slice(0, 5)))) s += 8;
+  return s;
+}
+async function intakeIes(list, targetId) {
+  const got = await expandFiles(list);
+  if (!got.length) { trayMsg('No .ies files were found in what you dropped.', 'warn'); return; }
+  const pid = activeId();
+  for (const g of got) {
+    let f;
+    try { f = IES.parse(g.text); f._name = g.name; } catch (e) { S.tray.push({ k: uid8(), name: g.name, err: e.message }); continue; }
+    if (targetId) { await attach(targetId, g, f); continue; }
+    const cands = pid ? fixturesOf(pid).map(fx => ({ fx, s: matchScore(fx, f) })).filter(c => c.s >= 50).sort((x, y) => y.s - x.s) : [];
+    const best = cands[0];
+    if (best && (!cands[1] || best.s - cands[1].s >= 10) && !best.fx.ies) { await attach(best.fx.id, g, f); S.tray.push({ k: uid8(), name: g.name, done: best.fx.id }); }
+    else S.tray.push({ k: uid8(), name: g.name, text: g.text, f, guess: best?.fx.id || null });
+  }
+  renderTray(); render();
+}
+function summarize(f) {
+  const c = f.calc, d = IES.dims(f);
+  return {
+    lumens: c.lumens, watts: f.h.inputWatts || null, efficacy: c.efficacy, maxCd: c.maxCd, maxH: c.maxH, maxV: c.maxV,
+    beam: c.planes.map(p => ({ n: p.name, b: p.beam?.angle ?? null, f: p.field?.angle ?? null })),
+    type: f.type, version: f.version, abs: c.absolute, lamps: f.h.lamps, mfr: f.keywords.MANUFAC || '', cat: f.keywords.LUMCAT || '',
+    lum: f.keywords.LUMINAIRE || '', test: f.keywords.TEST || '', dims: d, sym: f.sym.label, warn: f.warnings.length,
+  };
+}
+async function attach(id, g, f) {
+  const fx = S.fixtures.get(id); if (!fx) return;
+  const big = g.text.length > MAX_IES;
+  if (!big) { try { await store.putIes(id, { name: g.name, text: g.text }); } catch (e) { showErr(e); return; } }
+  S.parsed.set(id, f);
+  if (!big) S.iesCache.set(id, { name: g.name, text: g.text });
+  await saveFixture(id, { ies: { orig: g.name, at: Date.now(), kept: !big, s: summarize(f) } });
+  if (big) showErr({ message: g.name + ' is too large to keep (' + nf(g.text.length / 1024) + ' KB). Its analysis is saved; drop it again to export it.' });
+}
+function trayMsg(t, cls) { $('tray').insertAdjacentHTML('afterbegin', '<div class="msg ' + (cls || '') + '">' + esc(t) + '</div>'); }
+function renderTray() {
+  const pid = activeId(); const fxs = pid ? fixturesOf(pid) : [];
+  const opts = (sel) => '<option value="">Attach to…</option>' + fxs.map(fx => '<option value="' + esc(fx.id) + '"' + (fx.id === sel ? ' selected' : '') + '>' + esc((fx.type || '—') + ' · ' + (fx.cat || fx.mfr || 'unnamed')) + (fx.ies ? ' (replace)' : '') + '</option>').join('');
+  $('tray').innerHTML = S.tray.map(t => {
+    if (t.err) return '<div class="pend"><div class="small"><b>' + esc(t.name) + '</b></div><div class="small" style="color:#ff9b88">Not a valid IES file: ' + esc(t.err) + '</div><button class="sm" data-a="x" data-k="' + t.k + '" style="margin-top:6px">Dismiss</button></div>';
+    if (t.done) { const fx = S.fixtures.get(t.done); return '<div class="pend small"><b>' + esc(t.name) + '</b> → filed under type <b>' + esc(fx?.type || '—') + '</b> <button class="sm" data-a="x" data-k="' + t.k + '">OK</button></div>'; }
+    return '<div class="pend"><div class="small"><b>' + esc(t.name) + '</b></div><div class="small mut">' + esc([t.f.keywords.MANUFAC, t.f.keywords.LUMCAT].filter(Boolean).join(' · ') || 'No maker or catalog keywords in the file') + ' · ' + nf(t.f.calc.lumens) + ' lm</div>' +
+      '<div class="row" style="margin-top:6px"><select data-k="' + t.k + '" style="width:auto;flex:1">' + opts(t.guess) + '</select><button class="sm" data-a="new" data-k="' + t.k + '">New fixture</button><button class="sm" data-a="view" data-k="' + t.k + '">View</button><button class="sm" data-a="x" data-k="' + t.k + '">Dismiss</button></div></div>';
+  }).join('');
+}
+$('tray').onchange = async (e) => {
+  const sel = e.target.closest('select'); if (!sel || !sel.value) return;
+  const t = S.tray.find(x => x.k === sel.dataset.k); if (!t) return;
+  await attach(sel.value, { name: t.name, text: t.text }, t.f); t.done = sel.value; delete t.text; S.view = null; renderTray(); S.sel = sel.value; render();
+};
+$('tray').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = S.tray.find(x => x.k === b.dataset.k); if (!t) return;
+  if (b.dataset.a === 'x') { S.tray = S.tray.filter(x => x !== t); renderTray(); }
+  if (b.dataset.a === 'new') {
+    const k = t.f.keywords;
+    const id = await addFixture({ mfr: k.MANUFAC || '', cat: k.LUMCAT || '', desc: k.LUMINAIRE || '', lamp: k.LAMPCAT || k.LAMP || '' }, 'ies');
+    await attach(id, { name: t.name, text: t.text }, t.f); t.done = id; delete t.text; S.view = null; renderTray(); S.sel = id; render();
+  }
+  if (b.dataset.a === 'view') { S.view = t; S.sel = null; render(); $('detail').scrollIntoView({ behavior: 'smooth' }); }
+};
+$('iesFile').onchange = (e) => { intakeIes([...e.target.files]); e.target.value = ''; };
+dropZone($('iesDrop'), (fl) => intakeIes([...fl]));
+
+/* ---------- photometry links ---------- */
+const BRANDS = [
+  [/lithonia|juno|gotham|peerless|mark arch|hydrel|holophane|aculux|acuity|winona|healthcare lighting|indy|lucid/i, 'acuitybrands.com'],
+  [/cooper|metalux|halo|corelite|neo-?ray|lumark|mcgraw|invue|portfolio|fail-?safe|shaper|ametrix|io lighting|eaton|streetworks|ephesus/i, 'cooperlighting.com'],
+  [/hubbell|prescolite|kim lighting|columbia|spaulding|beacon|litecontrol|dual-?lite|alera|security lighting/i, 'hubbell.com'],
+  [/focal ?point/i, 'focalpointlights.com'], [/finelite/i, 'finelite.com'], [/usai/i, 'usailighting.com'], [/visa lighting/i, 'visalighting.com'],
+  [/pinnacle/i, 'pinnacle-ltg.com'], [/axis/i, 'axislighting.com'], [/lumenpulse/i, 'lumenpulse.com'], [/bega/i, 'bega-us.com'], [/selux/i, 'selux.com'],
+  [/kenall/i, 'kenall.com'], [/lsi/i, 'lsicorp.com'], [/amerlux/i, 'amerlux.com'], [/lumenwerx/i, 'lumenwerx.com'], [/wac/i, 'waclighting.com'], [/insight/i, 'insightlighting.com'],
+];
+function searchLinks(fx) {
+  const q = [fx.mfr, fx.cat].filter(Boolean).join(' ');
+  if (!q) return [];
+  const out = [{ t: 'Web search for the IES file', u: 'https://www.google.com/search?q=' + encodeURIComponent(q + ' IES photometric file') }];
+  const b = BRANDS.find(([re]) => re.test(fx.mfr || ''));
+  if (b) out.push({ t: 'Search ' + b[1] + ' only', u: 'https://www.google.com/search?q=' + encodeURIComponent('site:' + b[1] + ' ' + (fx.cat || '').split(/\s+/)[0] + ' ies') });
+  return out;
+}
+const Q = { list: [], running: false, cur: null };
+function queueFind(ids) { for (const id of ids) if (id && !Q.list.includes(id) && Q.cur !== id) Q.list.push(id); runQueue(); }
+async function runQueue() {
+  if (Q.running) return; Q.running = true;
+  while (Q.list.length) {
+    const id = Q.list.shift(); const fx = S.fixtures.get(id);
+    if (!fx || fx.ies || fx.links?.page || fx.links?.ies) continue;
+    Q.cur = id; render();
+    const r = await findPhotometry(id);
+    if (r === 'stop') { Q.list = []; break; }
+  }
+  Q.cur = null; Q.running = false; render();
+}
+async function findPhotometry(id) {
+  const fx = S.fixtures.get(id); if (!fx) return;
+  sample = sample || await (self.claude?.use ? claude.use('sample') : null);
+  const lim = sample ? await sample.limits().catch(() => null) : null;
+  if (!sample || !lim?.webSearch) { S.busy = { id, msg: 'AI web search isn’t available in this view. Use the search links instead.', err: 1 }; render(); return 'stop'; }
+  S.busy = { id, msg: 'Searching the web for the maker’s photometry page… about 20–60 seconds.' }; render();
+  const prompt = `Find where the IES photometric file for this luminaire can be downloaded from the manufacturer.
+Manufacturer: ${fx.mfr || 'unknown'}
+Catalog / ordering number: ${fx.cat || 'unknown'}
+Description: ${fx.desc || ''}
+Scheduled size / length: ${fx.size || ''} ${fx.lenFt ? fx.lenFt + ' ft' : 'not stated'}
+
+Search the web. Prefer the manufacturer's own website. Only give URLs you actually found in search results; never construct or guess a URL.
+Reply with only JSON:
+{"product_page":"https://... the product page that lists photometry/IES downloads, or null","ies_download":"https://... a direct link to the .ies file or a photometry .zip if you found one, else null","family":"product family name or null","pick":"one sentence: which IES file to choose to match this catalog number (lumen package, CCT, distribution, length), or null","lengths_offered":["lengths the maker lists for this family, e.g. 4 ft, 8 ft"],"scheduled_length_available":true,"length_note":"one sentence: whether an IES file exists for the scheduled length, or null","notes":"one sentence on anything uncertain, or null"}
+For lighting calculations an 8 ft fixture needs an 8 ft IES file, not a 4 ft file used twice: if the family has no IES file at the scheduled length, set "scheduled_length_available" to false and say so in "length_note". Use null when you could not tell.`;
+  try {
+    const r = await sample(prompt, { webSearch: true, modelTier: 'default' });
+    let j = {}; const t = r.text; const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { j = JSON.parse(t.slice(a, b + 1)); } catch { j = {}; } }
+    const okU = (u) => /^https:\/\//i.test(String(u || '')) ? String(u) : null;
+    const sources = (r.sources || []).filter(s => okU(s.url)).slice(0, 8).map(s => ({ u: s.url, t: s.title || s.url }));
+    const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+    const seen = (u) => !!u && sources.some(s => host(s.u) === host(u));
+    const offered = Array.isArray(j.lengths_offered) ? j.lengths_offered.map(String).slice(0, 8) : [];
+    const pg = okU(j.product_page), dlu = okU(j.ies_download);
+    const links = { page: seen(pg) ? pg : null, ies: seen(dlu) ? dlu : null, dropped: (pg && !seen(pg)) || (dlu && !seen(dlu)), family: j.family || '', pick: j.pick || '', notes: j.notes || '', at: today(), sources,
+      pageSeen: seen(okU(j.product_page)), iesSeen: seen(okU(j.ies_download)),
+      lenAvail: typeof j.scheduled_length_available === 'boolean' ? j.scheduled_length_available : null,
+      lenNote: [j.length_note, offered.length ? 'Lengths listed: ' + offered.join(', ') + '.' : ''].filter(Boolean).join(' ') };
+    if (links.lenAvail === false && fx.lenFt) links.lenNote = 'No ' + fx.lenFt + ' ft IES file was found for this family. Decide how to model it before using a shorter file. ' + links.lenNote;
+    await saveFixture(id, { links });
+    S.busy = null;
+  } catch (e) {
+    S.busy = { id, err: 1, stop: ['rate_limited', 'not_granted', 'web_search_unavailable', 'sampling_disabled'].includes(e?.code), msg: e?.code === 'rate_limited' ? 'Too many AI requests right now. Try again in a minute.' : e?.code === 'not_granted' ? 'AI search was declined for this view. Use the search links.' : 'The search didn’t finish. Try again, or use the search links.' };
+  }
+  render();
+  return S.busy?.stop ? 'stop' : 'ok';
+}
+
+/* ---------- exports ---------- */
+async function dl(filename, data) {
+  downloads = downloads || await (self.claude?.use ? claude.use('downloads') : null);
+  if (!downloads) { showErr({ message: 'Downloads aren’t available in this view. Use Copy list instead.' }); return false; }
+  try { await downloads.save({ filename, data }); return true; }
+  catch (e) { if (e?.code !== 'declined') showErr({ message: 'The download didn’t go through (' + (e?.code || 'error') + ').' }); return false; }
+}
+const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function scheduleRows(pid) {
+  const names = namesFor(pid);
+  const head = ['Type', 'Manufacturer', 'Catalog', 'Description', 'Size', 'Length ft', 'Needs info', 'Lamp', 'Schedule lumens', 'Schedule watts', 'CCT', 'Voltage', 'Mounting', 'IES status', 'IES file name', 'Original IES file', 'IES lumens', 'IES length ft', 'IES input watts', 'IES lm/W', 'Max cd', 'Beam C0-180', 'Beam C90-270', 'Photometry page', 'Notes'];
+  const rows = fixturesOf(pid).map(fx => {
+    const s = fx.ies?.s;
+    return [fx.type, fx.mfr, fx.cat, fx.desc, fx.size, fx.lenFt, needsInfo(fx.open) ? [fx.open.partial ? 'catalog incomplete' : '', ...(fx.open.missing || [])].filter(Boolean).join('; ') : '', fx.lamp, fx.lumens, fx.watts, fx.cct, fx.volts, fx.mount, fx.ies ? 'Found' : 'Needed', fx.ies ? names.get(fx.id) : names.get(fx.id) + ' (planned)', fx.ies?.orig || '',
+      s ? Math.round(s.lumens) : '', iesLenFt(s) ? iesLenFt(s).toFixed(2) : '', s?.watts || '', s?.efficacy ? s.efficacy.toFixed(1) : '', s ? Math.round(s.maxCd) : '', s?.beam?.[0]?.b != null ? s.beam[0].b.toFixed(1) : '', s?.beam?.[1]?.b != null ? s.beam[1].b.toFixed(1) : '', fx.links?.page || '', fx.notes];
+  });
+  return [head, ...rows];
+}
+const projSlug = (pid) => (S.projects.get(pid)?.name || 'project').replace(/[\\/:*?"<>|#%]+/g, '').trim().replace(/\s+/g, '-') || 'project';
+$('findAll').onclick = () => { const pid = activeId(); if (!pid) return; const ids = fixturesOf(pid).filter(f => !f.ies && !f.links?.page && !f.links?.ies && (f.cat || f.mfr)).map(f => f.id); if (!ids.length) { $('libMsg').innerHTML = '<div class="msg">Every fixture already has an IES file or a found page.</div>'; return; } queueFind(ids); };
+$('expCsv').onclick = async () => { const pid = activeId(); if (!pid) return; await dl(projSlug(pid) + '_fixture-schedule.csv', scheduleRows(pid).map(r => r.map(csvCell).join(',')).join('\r\n')); };
+$('copyList').onclick = async () => {
+  const pid = activeId(); if (!pid) return;
+  const txt = scheduleRows(pid).map(r => r.map(v => String(v ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(txt); $('libMsg').innerHTML = '<div class="msg good">Copied. It pastes into Excel as columns.</div>'; }
+  catch { $('libMsg').innerHTML = '<div class="msg err">Copy was blocked here. Use Schedule .csv instead.</div>'; }
+};
+$('expZip').onclick = async () => {
+  const pid = activeId(); if (!pid) return;
+  const btn = $('expZip'); btn.disabled = true;
+  try {
+    const Z = await zipLib(); const z = new Z(); const names = namesFor(pid); const dir = z.folder(projSlug(pid) + '_IES');
+    let n = 0, missing = [];
+    for (const fx of fixturesOf(pid)) {
+      if (!fx.ies) continue;
+      const v = await store.getIes(fx.id);
+      if (v?.text) { dir.file(names.get(fx.id), v.text); n++; } else missing.push(fx.type || fx.cat);
+    }
+    dir.file('fixture-schedule.csv', scheduleRows(pid).map(r => r.map(csvCell).join(',')).join('\r\n'));
+    const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    const ok = await dl(projSlug(pid) + '_IES.zip', blob);
+    if (ok) $('libMsg').innerHTML = '<div class="msg good">Package has ' + n + ' IES file' + (n === 1 ? '' : 's') + ' and the schedule.' + (missing.length ? ' Not stored, so left out: ' + esc(missing.join(', ')) + '.' : '') + '</div>';
+  } catch (e) { showErr(e); } finally { btn.disabled = false; }
+};
+async function dlOne(id) {
+  const fx = S.fixtures.get(id); const v = await store.getIes(id); if (!v?.text) { showErr({ message: 'This file isn’t stored. Drop it again to export it.' }); return; }
+  const Z = await zipLib(); const z = new Z(); const name = namesFor(fx.pid).get(id); z.file(name, v.text);
+  await dl(name.replace(/\.ies$/i, '') + '.zip', await z.generateAsync({ type: 'blob' }));
+}
+
+/* ---------- polar plot ---------- */
+function polar(el, f) {
+  const W = Math.max(260, Math.min(440, el.clientWidth || 360)), R = W / 2 - 34, cx = W / 2, cy = W / 2;
+  const planes = f.calc.planes, cols = ['#4fc1c6', '#f7e463', '#e8452c'];
+  let peak = 0; const curves = planes.map(p => { const pts = []; for (let t = -180; t <= 180; t += 1) { const v = p.fn(t); pts.push([t, v]); if (v > peak) peak = v; } return pts; });
+  if (peak <= 0) { el.innerHTML = '<p class="mut">No light output to plot.</p>'; return; }
+  const nice = (x) => { const e = Math.pow(10, Math.floor(Math.log10(x))); const m = x / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * e; };
+  const top = nice(peak);
+  const xy = (t, v) => [cx + (v / top) * R * Math.sin(t * Math.PI / 180), cy + (v / top) * R * Math.cos(t * Math.PI / 180)];
+  let s = '<svg viewBox="0 0 ' + W + ' ' + W + '" width="100%" role="img" aria-label="Polar candela distribution">';
+  for (let k = 1; k <= 4; k++) { const r = R * k / 4; s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#26346a" stroke-width="1"/>'; s += '<text x="' + (cx + 4) + '" y="' + (cy - r + 12) + '" fill="#9ba7cb" font-size="10">' + nf(top * k / 4) + '</text>'; }
+  for (let a = 0; a < 360; a += 30) { const [x, y] = xy(a, top); s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x + '" y2="' + y + '" stroke="#1f2c5e"/>'; }
+  [[0, '0°'], [90, '90°'], [-90, '90°'], [180, '180°'], [45, '45°'], [-45, '45°'], [135, '135°'], [-135, '135°']].forEach(([a, l]) => { const [x, y] = xy(a, top * 1.12); s += '<text x="' + x + '" y="' + (y + 4) + '" fill="#9ba7cb" font-size="11" text-anchor="middle">' + l + '</text>'; });
+  curves.forEach((pts, i) => { s += '<polyline fill="none" stroke="' + cols[i] + '" stroke-width="2" stroke-linejoin="round" points="' + pts.map(([t, v]) => xy(t, v).map(n => n.toFixed(1)).join(',')).join(' ') + '"/>'; });
+  s += '<text x="' + cx + '" y="' + (W - 4) + '" fill="#9ba7cb" font-size="10" text-anchor="middle">' + (f.type === 'C' ? 'nadir' : 'aiming axis') + ' · cd</text></svg>';
+  s += '<div class="legend">' + planes.map((p, i) => '<span><i style="background:' + cols[i] + '"></i>' + esc(p.name) + '</span>').join('') + '</div>';
+  el.innerHTML = s;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const pid = activeId();
+  const projs = [...S.projects.entries()].sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
+  $('proj').innerHTML = projs.length ? projs.map(([id, p]) => '<option value="' + esc(id) + '"' + (id === pid ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') : '<option>No project yet</option>';
+  $('proj').disabled = !projs.length; $('renProj').disabled = !projs.length;
+  $('libTitle').textContent = pid ? S.projects.get(pid).name : 'Library';
+  const ex = { type: 'A1', mfr: 'Lithonia Lighting', cat: 'LBL4 LP840', lumens: 4000, cct: '4000K', desc: '4ft LED linear' };
+  $('tplEx').innerHTML = 'Example: <b>' + esc(baseName(ex, S.projects.get(pid) || { name: 'Project', num: '24-0318' })) + '.ies</b>';
+  renderLib(pid); renderDetail(pid); renderTray();
+}
+function renderLib(pid) {
+  const tb = $('lib').tBodies[0];
+  if (!S.loaded) { tb.innerHTML = ''; $('libEmpty').innerHTML = '<div class="empty">Loading your library…</div>'; $('prog').innerHTML = ''; return; }
+  const all = pid ? fixturesOf(pid) : [];
+  const q = norm($('q').value);
+  const list = q ? all.filter(f => norm([f.type, f.mfr, f.cat, f.desc].join(' ')).includes(q)) : all;
+  const names = pid ? namesFor(pid) : new Map();
+  const have = all.filter(f => f.ies).length;
+  $('prog').innerHTML = all.length ? '<div class="row small" style="justify-content:space-between;margin-bottom:6px"><span><b>' + all.length + '</b> fixture' + (all.length > 1 ? 's' : '') + ' · <span style="color:var(--teal)">' + have + ' with IES</span> · <span style="color:var(--yel)">' + (all.length - have) + ' needed</span></span><span class="mut">' + Math.round(100 * have / all.length) + '% complete</span></div><div class="bar"><i style="width:' + (100 * have / all.length) + '%"></i></div>' : '';
+  $('libEmpty').innerHTML = all.length ? '' : '<div class="empty">No fixtures yet. Paste a schedule or add a cutsheet on the left, or drop IES files to start a library from them.</div>';
+  tb.innerHTML = list.map(fx => {
+    const s = fx.ies?.s; const chk = checks(fx);
+    return '<tr data-id="' + esc(fx.id) + '"' + (fx.id === S.sel ? ' class="sel"' : '') + '><td class="tm">' + esc(fx.type || '—') + '</td>' +
+      '<td><div>' + esc(fx.mfr || 'Maker not set') + ' <b>' + esc(fx.cat || '') + '</b></div><div class="small mut">' + esc(fx.desc || '') + '</div></td>' +
+      '<td class="num small">' + (fx.lumens ? nf(fx.lumens) + ' lm' : '–') + '<br>' + (fx.watts ? nf(fx.watts, 1) + ' W' : '') + (fx.lenFt ? '<br>' + ft(fx.lenFt) + '' : '') + '</td>' +
+      '<td>' + (Q.cur === fx.id ? '<div class="small" style="color:var(--teal)">Searching…</div>' : Q.list.includes(fx.id) ? '<div class="small mut">Queued</div>' : (!fx.ies && (fx.links?.page || fx.links?.ies) ? '<div class="small" style="color:var(--teal)">Page found</div>' : '')) + (fx.ies ? '<span class="badge b-ok">Found</span>' + (s ? '<div class="small num mut">' + nf(s.lumens) + ' lm' + (s.efficacy ? ' · ' + nf(s.efficacy) + ' lm/W' : '') + '</div>' : '') : '<span class="badge b-need">Needed</span>') +
+      (chk.length ? '<div><span class="badge b-warn">Check</span></div>' : '') + (needsInfo(fx.open) ? '<div><span class="badge b-need">Needs info</span></div>' : '') + '</td>' +
+      '<td class="fn">' + esc(names.get(fx.id) || '') + '</td></tr>';
+  }).join('');
+}
+$('lib').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; S.sel = tr.dataset.id; S.view = null; render(); if (innerWidth < 900) $('detail').scrollIntoView({ behavior: 'smooth' }); };
+$('q').oninput = () => renderLib(activeId());
+
+function iesLenFt(s) { if (!s?.dims) return null; const k = s.dims.u === 'm' ? 3.28084 : 1; const L = Math.max(s.dims.w, s.dims.l) * k; return L > 0 ? L : null; }
+function lengthOk(fx) { const s = fx.ies?.s, il = iesLenFt(s), sl = fx.lenFt; if (!s || !il || !sl || sl < 2) return ''; const r = il / sl; return r >= 0.8 && r <= 1.2 ? 'Length matches: the IES luminous length is ' + ft(il) + ' for a ' + ft(sl) + ' fixture.' : ''; }
+function checks(fx) {
+  const out = [], s = fx.ies?.s; if (!s) return out;
+  const a = norm(fx.cat), b = norm(s.cat);
+  if (a && b && !(a === b || a.includes(b) || b.includes(a))) out.push('The IES file’s catalog number (' + s.cat + ') doesn’t match the fixture’s (' + fx.cat + '). Make sure it’s the right configuration.');
+  if (fx.lumens && s.lumens && Math.abs(s.lumens / fx.lumens - 1) > 0.1) out.push('IES lumens (' + nf(s.lumens) + ') differ from the schedule (' + nf(fx.lumens) + ') by ' + nf(100 * (s.lumens / fx.lumens - 1)) + '%.');
+  const sl = fx.lenFt, il = iesLenFt(s);
+  if (sl && sl >= 2) {
+    if (!il) out.push('The IES file has no luminous length (it’s modeled as a point), so its length can’t be checked against the scheduled ' + ft(sl) + '. Confirm it’s the ' + ft(sl) + ' version.');
+    else {
+      const r = il / sl;
+      if (r >= 0.4 && r <= 0.62) out.push('This IES file is about ' + ft(il) + ' long, roughly half the scheduled ' + ft(sl) + '. For calcs, use the maker’s ' + ft(sl) + ' file, not this one twice. If the maker has no ' + ft(sl) + ' file, decide how to model it (for example two ' + ft(il) + ' units end to end in the calc) and note that on the fixture.');
+      else if (r > 1.6 && r < 2.4) out.push('This IES file is about ' + ft(il) + ' long, roughly twice the scheduled ' + ft(sl) + '. Check it isn’t a tandem or longer version.');
+      else if (r < 0.8 || r > 1.2) out.push('This IES file’s luminous length is ' + ft(il) + ', but the schedule calls for ' + ft(sl) + '. Check it’s the right length.');
+    }
+  }
+  if (fx.watts && s.watts && Math.abs(s.watts / fx.watts - 1) > 0.1) out.push('IES input watts (' + nf(s.watts, 1) + ') differ from the schedule (' + nf(fx.watts, 1) + ') by ' + nf(100 * (s.watts / fx.watts - 1)) + '%.');
+  return out;
+}
+
+async function parsedFor(id) {
+  if (S.parsed.has(id)) return S.parsed.get(id);
+  const v = await store.getIes(id); if (!v?.text) return null;
+  try { const f = IES.parse(v.text); S.parsed.set(id, f); return f; } catch { return null; }
+}
+
+function renderDetail(pid) {
+  const el = $('detail');
+  if (S.view) { el.hidden = false; el.innerHTML = '<div class="row" style="justify-content:space-between"><h2>' + esc(S.view.name) + '</h2><span class="badge b-need">Not filed yet</span></div><p class="small mut">Viewing only. Attach it to a fixture from the IES tray to file it.</p><div id="anBox"></div>'; analyzer($('anBox'), S.view.f, null); return; }
+  const fx = S.sel && S.fixtures.get(S.sel);
+  if (!fx || fx.pid !== pid) { el.hidden = !S.loaded; el.innerHTML = '<div class="empty">Pick a fixture in the library to edit it, find its photometry and see its IES analysis.</div>'; return; }
+  el.hidden = false;
+  const id = S.sel, name = namesFor(pid).get(id);
+  const L = fx.links || {}, sl = searchLinks(fx);
+  const inp = (k, l, t) => '<div><label for="d_' + k + '">' + l + '</label><input id="d_' + k + '" data-k="' + k + '" ' + (t ? 'inputmode="decimal"' : '') + ' value="' + esc(fx[k] ?? '') + '" autocomplete="off"></div>';
+  const busy = S.busy && S.busy.id === id ? '<div class="msg ' + (S.busy.err ? 'err' : '') + '">' + esc(S.busy.msg) + '</div>' : '';
+  const link = (u, t) => href(u) ? '<a href="' + href(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : '';
+  const chk = checks(fx);
+  el.innerHTML =
+    '<div class="row" style="justify-content:space-between"><h2><span class="tm" style="font-size:20px">' + esc(fx.type || '—') + '</span> ' + esc(fx.mfr || '') + ' ' + esc(fx.cat || '') + '</h2>' +
+    (fx.ies ? '<span class="badge b-ok">IES found</span>' : '<span class="badge b-need">IES needed</span>') + '</div>' +
+    openBlock(fx.open, 'f:' + id) +
+    '<div class="form" style="margin-top:12px">' + inp('type', 'Type mark') + inp('mfr', 'Manufacturer') + inp('cat', 'Catalog number') + inp('desc', 'Description') + inp('size', 'Size as scheduled') + inp('lenFt', 'Length (ft)', 1) + inp('lumens', 'Schedule lumens', 1) + inp('watts', 'Schedule watts', 1) + inp('cct', 'CCT') + inp('volts', 'Voltage') + inp('mount', 'Mounting') + inp('notes', 'Notes') + '</div>' +
+    '<div class="msg" style="margin-top:12px">File name: <b>' + esc(name) + '</b>' + (fx.ies?.orig ? ' <span class="mut">(from ' + esc(fx.ies.orig) + ')</span>' : '') + '</div>' +
+    '<h3 style="margin-top:16px">Photometry</h3>' +
+    (fx.ies ? '' : '<p class="small mut" style="margin:4px 0">This page can’t download files from maker sites, because browsers block that. Open a link below, download the .ies (or the photometry .zip), and drop it here. It gets checked, renamed and filed.</p>') +
+    '<div class="row small" style="margin-top:6px">' + sl.map(x => link(x.u, x.t)).join(' · ') + '</div>' +
+    (L.page || L.ies ? '<div class="msg" style="margin-top:8px">Found by AI web search on ' + esc(L.at) + ', so check it matches: ' + [link(L.page, 'Product page') + (L.page && L.pageSeen === false ? ' <span class="mut">(not among the search sources, so check it)</span>' : ''), link(L.ies, 'IES download') + (L.ies && L.iesSeen === false ? ' <span class="mut">(not among the search sources, so check it)</span>' : '')].filter(Boolean).join(' · ') + (L.family ? '<div class="small mut">' + esc(L.family) + '</div>' : '') + (L.pick ? '<div class="small">' + esc(L.pick) + '</div>' : '') + (L.notes ? '<div class="small mut">' + esc(L.notes) + '</div>' : '') + '</div>' : '') +
+    (L.dropped ? '<div class="small mut">A link the search answer gave wasn’t among the pages it actually found, so it was left out.</div>' : '') +
+    (L.sources?.length ? '<details><summary>Search sources (' + L.sources.length + ')</summary><div class="small">' + L.sources.map(s => link(s.u, s.t)).filter(Boolean).join('<br>') + '</div></details>' : '') +
+    busy +
+    '<div class="row" style="margin-top:10px"><button id="findBtn"' + (S.busy?.id === id && !S.busy.err ? ' disabled' : '') + '>' + (L.page || L.ies ? 'Search again' : 'Find maker’s photometry page') + '</button>' +
+    '<div class="drop" id="oneDrop" style="flex:1;min-width:200px"><label for="oneFile" style="color:inherit;cursor:pointer">Drop or <u>choose</u> this fixture’s .ies</label><input type="file" id="oneFile" accept=".ies,.IES,.zip" hidden></div></div>' +
+    (chk.length ? chk.map(c => '<div class="msg warn">' + esc(c) + '</div>').join('') : '') +
+    (lengthOk(fx) ? '<div class="msg good">' + esc(lengthOk(fx)) + '</div>' : '') +
+    (L.lenNote ? '<div class="msg ' + (L.lenAvail === false ? 'warn' : '') + '">' + esc(L.lenNote) + '</div>' : '') +
+    '<div id="anBox" style="margin-top:14px"></div>' +
+    '<div class="row" style="margin-top:14px;justify-content:space-between"><span class="row">' + (fx.ies ? '<button class="sm" id="dlOne">Download renamed .ies (zip)</button><button class="sm" id="copyName">Copy file name</button><button class="sm danger" id="rmIes">Remove IES</button>' : '<button class="sm" id="copyName">Copy file name</button>') + '</span><button class="sm danger" id="delFx">Delete fixture</button></div>';
+  el.querySelectorAll('.form input').forEach(i => i.onchange = () => { const k = i.dataset.k; let v = i.value.trim(); if (k === 'lumens' || k === 'watts' || k === 'lenFt') { v = parseFloat(v.replace(/,/g, '')); if (!isFinite(v)) v = null; } saveFixture(id, { [k]: v }); });
+  $('findBtn').onclick = () => findPhotometry(id);
+  $('oneFile').onchange = (e) => { intakeIes([...e.target.files], id); e.target.value = ''; };
+  dropZone($('oneDrop'), (fl) => intakeIes([...fl].slice(0, 1), id));
+  $('copyName').onclick = async () => { try { await navigator.clipboard.writeText(name); $('copyName').textContent = 'Copied'; } catch { } };
+  if ($('dlOne')) $('dlOne').onclick = () => dlOne(id);
+  if ($('rmIes')) $('rmIes').onclick = async () => { await store.delIes(id); const cur = { ...S.fixtures.get(id) }; delete cur.ies; await store.put('fixtures', id, cur); };
+  $('delFx').onclick = async () => { const b = $('delFx'); if (b.dataset.sure) { await store.delIes(id); await store.del('fixtures', id); S.sel = null; render(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; } };
+  if (fx.ies) {
+    const box = $('anBox');
+    if (S.parsed.has(id)) analyzer(box, S.parsed.get(id), fx);
+    else { box.innerHTML = '<div class="mut small">Loading IES analysis…</div>'; parsedFor(id).then(f => { if (S.sel !== id || !document.body.contains(box)) return; if (f) analyzer(box, f, fx); else box.innerHTML = summaryOnly(fx); }); }
+  }
+}
+function summaryOnly(fx) {
+  const s = fx.ies.s; return '<div class="msg warn">The original file isn’t stored, so only the saved summary is shown.</div><div class="stats" style="margin-top:8px"><div class="stat"><b>' + nf(s.lumens) + '</b><span>lumens</span></div><div class="stat"><b>' + nf(s.maxCd) + '</b><span>max cd</span></div></div>';
+}
+
+function analyzer(box, f, fx) {
+  const c = f.calc, h = f.h, d = IES.dims(f), k = f.keywords;
+  const ang = (a) => a == null ? 'no drop' : nf(a, 1) + '°';
+  const stat = (v, l) => '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>';
+  const pl = c.planes;
+  let html = '<h3>IES analysis</h3><div class="stats" style="margin-top:8px">' +
+    stat(nf(c.lumens), 'luminaire lumens' + (c.absolute ? '' : ' (from candela)')) +
+    stat(h.inputWatts > 0 ? nf(h.inputWatts, 1) : '–', 'input watts') +
+    stat(c.efficacy ? nf(c.efficacy, 1) : '–', 'lm/W') +
+    stat(nf(c.maxCd), 'max cd at ' + (f.type === 'C' ? 'C' + nf(c.maxH, 1) + '° γ' + nf(c.maxV, 1) + '°' : 'H' + nf(c.maxH, 1) + '° V' + nf(c.maxV, 1) + '°')) +
+    stat(ang(pl[0].beam?.angle), 'beam ' + esc(pl[0].name)) +
+    stat(ang(pl[1].beam?.angle), 'beam ' + esc(pl[1].name)) +
+    '</div>';
+  html += '<div class="an" style="margin-top:14px"><div id="polarBox"></div><div>';
+  if (c.zones) {
+    html += '<h3>Zonal lumens</h3>' + c.zones.map(z => '<div class="zbar" style="margin-top:6px"><span>' + z.lo + '–' + z.hi + '°</span><div class="bar"><i style="width:' + (c.lumens > 0 ? 100 * z.lm / c.lumens : 0) + '%;background:' + (z.lo >= 90 ? 'var(--yel)' : 'var(--teal)') + '"></i></div><span class="num">' + nf(z.lm) + ' lm · ' + nf(c.lumens > 0 ? 100 * z.lm / c.lumens : 0) + '%</span></div>').join('');
+  }
+  html += '<h3 style="margin-top:14px">Details</h3><dl class="kv" style="margin-top:6px">' +
+    pl.map(p => '<dt>Beam / field ' + esc(p.name) + '</dt><dd>' + ang(p.beam?.angle) + ' / ' + ang(p.field?.angle) + '</dd>').join('') +
+    (f.type === 'C' ? '<dt>Nadir</dt><dd>' + nf(c.nadir) + ' cd</dd>' : '<dt>At 0°, 0°</dt><dd>' + nf(c.nadir) + ' cd</dd>') +
+    '<dt>Photometry</dt><dd>' + (c.absolute ? 'Absolute (LED, lumens per lamp −1)' : 'Relative: ' + h.lamps + ' × ' + nf(h.lumensPerLamp) + ' lm lamp' + (c.efficiency ? ', efficiency ' + nf(100 * c.efficiency, 1) + '%' : '')) + '</dd>' +
+    '<dt>Lamps</dt><dd>' + h.lamps + '</dd>' +
+    '<dt>Candela multiplier</dt><dd>' + h.multiplier + '</dd>' +
+    '<dt>Ballast factor</dt><dd>' + h.ballastFactor + (c.bfLumens ? ' (' + nf(c.bfLumens) + ' lm applied)' : '') + '</dd>' +
+    '<dt>Type</dt><dd>Type ' + f.type + ' · ' + esc(f.sym.label) + '</dd>' +
+    '<dt>Angles</dt><dd>' + f.V.length + ' vertical (' + f.V[0] + '–' + f.V[f.V.length - 1] + '°) × ' + f.H.length + ' horizontal (' + f.H[0] + '–' + f.H[f.H.length - 1] + '°)</dd>' +
+    '<dt>Luminous size</dt><dd>' + d.shape + ' · ' + nf(d.w, 3) + ' × ' + nf(d.l, 3) + ' × ' + nf(d.h, 3) + ' ' + d.u + ' (W × L × H)</dd>' +
+    '<dt>Units</dt><dd>' + (h.units === 2 ? 'Meters' : 'Feet') + '</dd>' +
+    '<dt>Format</dt><dd>' + esc(f.version) + ' · TILT=' + esc(f.tilt) + '</dd>' +
+    ['MANUFAC', 'LUMCAT', 'LUMINAIRE', 'LAMPCAT', 'LAMP', 'TEST', 'TESTLAB', 'ISSUEDATE', 'TESTDATE'].filter(x => k[x]).map(x => '<dt>[' + x + ']</dt><dd>' + esc(k[x]) + '</dd>').join('') +
+    '</dl>';
+  html += f.warnings.length ? f.warnings.map(w => '<div class="msg warn">' + esc(w) + '</div>').join('') : '<div class="msg good">File checks passed: header, angle counts and candela table are complete and consistent.</div>';
+  html += '</div></div><details id="cdTbl"><summary>Candela table (' + f.H.length + ' × ' + f.V.length + ' values, multiplier applied)</summary><div class="scroll" id="cdBox"></div></details>';
+  box.innerHTML = html;
+  polar($('polarBox'), f);
+  $('cdTbl').ontoggle = () => {
+    if (!$('cdTbl').open || $('cdBox').firstChild) return;
+    $('cdBox').innerHTML = '<table class="cdt num"><thead><tr><th>γ \\ C</th>' + f.H.map(a => '<th>' + a + '°</th>').join('') + '</tr></thead><tbody>' +
+      f.V.map((v, j) => '<tr><th>' + v + '°</th>' + f.cd.map(r => '<td>' + nf(r[j], r[j] < 10 ? 1 : 0) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  };
+}
+
+/* ---------- keep unsent work across reloads ---------- */
+const hot = self.claude?.hot;
+hot?.snapshot?.(() => ({ src: $('src').value, pending: S.pending, sel: S.sel }));
+const restore = (d) => { if (!d) return; if (typeof d.src === 'string' && !$('src').value) $('src').value = d.src; if (Array.isArray(d.pending)) { S.pending = d.pending; renderPending(); } if (d.sel) { S.sel = d.sel; render(); } };
+if (hot?.ready) hot.ready(restore); else restore(hot?.data);
+
+let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { const pb = $('polarBox'); if (pb && pb.firstChild) { const f = S.view ? S.view.f : S.parsed.get(S.sel); if (f) polar(pb, f); } }, 150); }).observe(document.body);
+syncTplInputs(); render(); initStore();
+}
+</script>
+</body>
+</html>
