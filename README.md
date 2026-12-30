@@ -47,3 +47,16 @@ All figures come from the file itself:
 - **Beam and field:** the angles where intensity falls to 50% and 10% of the peak in that plane.
 - **Lumens per lamp of -1:** marks absolute (LED) photometry.
 - **Relative files:** efficiency is integrated lumens divided by rated lamp lumens.
+
+## Cloud IES fetch (one run for many fixtures)
+
+A web page can't download files from maker sites, so the library hands the download to a Claude cloud run:
+
+1. **One-time setup** (the "Cloud IES fetch" box above the library): pick a cloud environment and press *Set up cloud fetch*. That makes a routine called "HEI IES cloud fetch" in your Claude account. The environment must allow maker websites. The Default cloud environment only allows a short list of sites and blocks maker downloads, so make an environment with full network access at claude.ai/code first.
+2. **Fetch**: *Fetch IES for N needed fixtures (one cloud run)* sends every fixture that still needs a file (up to 25) to **one** cloud session. Ten fixtures cost one session, not ten. Each click uses your plan's usage.
+3. The cloud session finds each fixture's file on the maker's own site, checks it is a real LM-63 file, matches catalog, CCT, lumen package and length (never a 4 ft file for an 8 ft fixture), and writes the file's exact text and the product photo back into your library's private data.
+4. The page checks every file again with the same rules as a dropped file and attaches only a clear match, named by type mark. A file that is gated, missing or the wrong length comes back with the reason and the maker's page, and the result list shows each fixture's outcome.
+
+Multi-fixture input was already supported: paste a schedule screenshot or several descriptions at once and every row is read in one pass.
+
+`tests/cloud-flow.jsdom.js` runs the flow against a fake database and connector (needs `jsdom`).
